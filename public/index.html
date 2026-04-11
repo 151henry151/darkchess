@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dark Chess</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="header">
+        <h1>Dark Chess</h1>
+        <p class="tagline">
+          You always see your army. You only see enemy pieces on squares that have been walked on. Everything else is
+          hidden.
+        </p>
+      </header>
+
+      <section id="gate" class="panel">
+        <label class="field">
+          <span>Username</span>
+          <input id="username-input" type="text" maxlength="32" placeholder="Your name" autocomplete="username" />
+        </label>
+        <button id="enter-lobby" type="button" class="btn primary">Enter lobby</button>
+        <p id="gate-error" class="error" hidden></p>
+      </section>
+
+      <section id="lobby-section" class="panel hidden">
+        <h2>Lobby</h2>
+        <p>Logged in as <strong id="lobby-me"></strong></p>
+        <p class="hint">Challenge someone to play. White / black is assigned at random.</p>
+        <ul id="lobby-list" class="lobby-list"></ul>
+        <p id="lobby-empty" class="muted">No one else here yet — open another tab or share the link.</p>
+      </section>
+
+      <section id="challenge-banner" class="banner hidden">
+        <p><span id="challenger-name"></span> wants to play.</p>
+        <div class="row">
+          <button id="accept-challenge" type="button" class="btn primary">Accept</button>
+          <button id="decline-challenge" type="button" class="btn">Decline</button>
+        </div>
+      </section>
+
+      <section id="game-section" class="panel hidden">
+        <div class="game-head">
+          <p id="game-role"></p>
+          <p id="game-status"></p>
+        </div>
+        <div id="board-wrap">
+          <div id="board" class="board" aria-label="Chessboard"></div>
+        </div>
+        <p id="move-error" class="error" hidden></p>
+        <button id="return-lobby" type="button" class="btn hidden">Return to lobby</button>
+      </section>
+
+      <div id="promotion-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <div class="modal-inner">
+          <h3 id="promo-title">Promotion</h3>
+          <p>Choose a piece:</p>
+          <div class="promo-buttons">
+            <button type="button" data-piece="q" class="btn piece-btn" title="Queen">♕</button>
+            <button type="button" data-piece="r" class="btn piece-btn" title="Rook">♖</button>
+            <button type="button" data-piece="b" class="btn piece-btn" title="Bishop">♗</button>
+            <button type="button" data-piece="n" class="btn piece-btn" title="Knight">♘</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

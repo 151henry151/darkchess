@@ -1,0 +1,19 @@
+{
+  "name": "darkchess",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node -e \"import('./server/dark.js').then(()=>console.log('ok'))\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Multiplayer dark chess — fog of war over the board",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  }
+}
