@@ -5,12 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.1] - 2026-04-11
+## [1.4.0] - 2026-04-11
+
+### Added
+
+- Lobby time control selector (e.g. `10+0`, `3+2`); server parses `M+I` minutes plus increment seconds and runs Fischer-style clocks (deduct elapsed on each ply, add increment to the player who completed the ply; flag on zero)
+- Show each side’s captured material (tallies from game history, skipping null moves)
+- After the game, send full-board replay data (`fenLog` positions); client shows a “Fog cleared” review strip with slider and step buttons to walk through the whole game
+- Add `server/timeControl.js` and `server/timeControl.test.mjs`
 
 ### Changed
 
 - Use **relative** asset URLs in `index.html` so the app can be served behind a reverse proxy at a subpath (e.g. **`/darkchess/`**)
 - When the page URL path starts with **`/darkchess`**, set Socket.IO client **`path`** to **`/darkchess/socket.io`** (`app.js`)
+
+## [1.3.1] - 2026-04-11
+
+### Fixed
+
+- Keep fog paths visible across wasted turns: store each player’s move-path squares in `pathVis` because `chess.load()` (used when passing in check) clears `chess.history()` and previously erased all path-based visibility
+- Use `chess.move('--')` for null moves when not in check so move history stays intact for capture-victim tracking
+
+### Added
+
+- Add `server/game.test.mjs` for path visibility, pawn blocked probe, slider bump capture, and multi-ply scenarios
 
 ## [1.3.0] - 2026-04-11
 

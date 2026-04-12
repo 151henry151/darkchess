@@ -8,12 +8,15 @@ A **multiplayer web chess** game where each player’s view of the board is **pa
 - **Lobby** — Choose a short username and see who else is online.
 - **Challenges** — Invite any other lobby member to a game; the other player accepts or declines.
 - **Random colors** — White and black are assigned at random when a match starts.
+- **Time controls** — When you challenge someone, pick a standard `minutes+increment` control (e.g. `10+0`, `3+2`). Clocks run on the server: your remaining time ticks while it is your turn; each completed move adds the increment to your clock; running out of time loses the game.
+- **Captured pieces** — During play, see how many pieces each side has taken from the opponent (material counts by type).
+- **Post-game review** — When the game ends, the fog lifts: use the replay controls to step through the full position history and see what happened off the visible paths.
 - **Full chess rules** — Check, checkmate, stalemate, castling, en passant, promotion, and draws (including insufficient material and threefold repetition where applicable), validated with [chess.js](https://github.com/jhlywa/chess.js).
 - **Post-game** — After the game ends, use **Return to lobby** to play again. If your opponent disconnects, you are notified and returned to the lobby.
 
 ## How visibility works
 
-The server keeps the **true** position. For each player it sends a **masked** view:
+The server keeps the **true** position and, per player, a **persistent set of path squares** for moves they have played (wasted turns use `chess.load()` or null moves; path memory does not depend on `chess.history()` alone). For each player it sends a **masked** view:
 
 1. **Your pieces** — Every square occupied by your own army is always visible (and you always see those pieces).
 2. **Your traveled squares** — Only squares that lie on **your** moves’ paths (cumulative) become visible. Your opponent’s moves do **not** light the board for you. Path rules per move:

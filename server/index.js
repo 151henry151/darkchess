@@ -4,8 +4,14 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
 import { Chess } from 'chess.js';
-import { getMaskedBoardPayload } from './dark.js';
+import {
+  getMaskedBoardPayload,
+  addPathSquaresForMove,
+  getFullBoardPayload,
+  getCaptureTallies,
+} from './dark.js';
 import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
+import { parseTimeControl, DEFAULT_TIME_CONTROL } from './timeControl.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -17,10 +23,13 @@ app.use(express.static(join(__dirname, '../public')));
 /** @type {Map<string, { username: string, socketId: string }>} */
 const lobby = new Map();
 
+/** @type {Map<string, { challengerId: string, timeControl: { initialMs: number; incrementMs: number; label: string }, fromUsername: string }>} */
+const pendingChallenges = new Map();
+
 /** @type {Map<string, { chess: Chess, white: string, black: string, gameId: string }>} */
 const gamesBySocket = new Map();
 
-/** @type {Map<string, { chess: Chess, white: string, black: string }>} */
+/** @type {Map<string, object>} */
 const games = new Map();
 
 function broadcastLobby() {
@@ -36,27 +45,14 @@ function leaveLobby(socketId) {
   broadcastLobby();
 }
 
-function gamePayloadForSocket(game, socketId) {
-  const color = game.white === socketId ? 'w' : 'b';
-  const explored = color === 'w' ? game.explored.w : game.explored.b;
-  const board = getMaskedBoardPayload(game.chess, color, explored);
-  const chess = game.chess;
-  return {
-    gameId: game.gameId,
-    color,
-    board,
-    turn: chess.turn(),
-    inCheck: chess.inCheck(),
-    isGameOver: chess.isGameOver(),
-    isCheckmate: chess.isCheckmate(),
-    isStalemate: chess.isStalemate(),
-    isDraw: chess.isDraw(),
-    result: chess.isGameOver() ? getResultString(chess) : null,
-    fen: chess.fen(),
-  };
+function isGameOver(game) {
+  return game.manualResult != null || game.chess.isGameOver();
 }
 
-function getResultString(chess) {
+function getResultString(game, chess) {
+  if (game.manualReason === 'time') {
+    return game.manualResult === '1-0' ? '1-0 (Black lost on time)' : '0-1 (White lost on time)';
+  }
   if (chess.isCheckmate()) {
     return chess.turn() === 'w' ? '0-1' : '1-0';
   }
@@ -69,11 +65,66 @@ function getResultString(chess) {
   return '*';
 }
 
+function buildReplayPayload(game) {
+  if (!isGameOver(game) || !game.fenLog?.length) return null;
+  const boards = game.fenLog.map((fen) => getFullBoardPayload(new Chess(fen)));
+  return {
+    boards,
+    sans: game.sanLog,
+    fens: game.fenLog,
+  };
+}
+
+function gamePayloadForSocket(game, socketId) {
+  const color = game.white === socketId ? 'w' : 'b';
+  const explored = color === 'w' ? game.explored.w : game.explored.b;
+  const pathVis = color === 'w' ? game.pathVis.w : game.pathVis.b;
+  const chess = game.chess;
+  const board = getMaskedBoardPayload(chess, color, explored, pathVis);
+  const over = isGameOver(game);
+  const tallies = getCaptureTallies(chess);
+  const myCaptures = color === 'w' ? tallies.w : tallies.b;
+  const oppCaptures = color === 'w' ? tallies.b : tallies.w;
+
+  /** @type {Record<string, unknown>} */
+  const payload = {
+    gameId: game.gameId,
+    color,
+    board,
+    turn: chess.turn(),
+    inCheck: chess.inCheck(),
+    isGameOver: over,
+    isCheckmate: chess.isCheckmate(),
+    isStalemate: chess.isStalemate(),
+    isDraw: chess.isDraw(),
+    result: over ? getResultString(game, chess) : null,
+    fen: chess.fen(),
+    captures: { mine: myCaptures, opponent: oppCaptures },
+    timeControl: game.timeControl,
+    whiteTimeMs: game.whiteTimeMs,
+    blackTimeMs: game.blackTimeMs,
+    clockLastAt: game.clockLastAt,
+    replay: over ? buildReplayPayload(game) : null,
+  };
+  return payload;
+}
+
 function emitGameState(game) {
   const w = io.sockets.sockets.get(game.white);
   const b = io.sockets.sockets.get(game.black);
   if (w) w.emit('game-state', gamePayloadForSocket(game, game.white));
   if (b) b.emit('game-state', gamePayloadForSocket(game, game.black));
+}
+
+function recordPly(game, sanLabel) {
+  game.sanLog.push(sanLabel);
+  game.fenLog.push(game.chess.fen());
+}
+
+function clearPendingForChallenger(challengerId) {
+  for (const [targetId, data] of pendingChallenges.entries()) {
+    if (data.challengerId === challengerId) pendingChallenges.delete(targetId);
+  }
 }
 
 io.on('connection', (socket) => {
@@ -89,48 +140,68 @@ io.on('connection', (socket) => {
     broadcastLobby();
   });
 
-  socket.on('challenge', ({ targetSocketId }) => {
+  socket.on('challenge', ({ targetSocketId, timeControl: tcRaw }) => {
     const me = lobby.get(socket.id);
     const target = lobby.get(targetSocketId);
     if (!me || !target || targetSocketId === socket.id) {
       socket.emit('error-msg', { message: 'Cannot challenge that player.' });
       return;
     }
+    const tc = parseTimeControl(tcRaw) ?? DEFAULT_TIME_CONTROL;
+    pendingChallenges.set(targetSocketId, {
+      challengerId: socket.id,
+      timeControl: tc,
+      fromUsername: me.username,
+    });
     io.to(targetSocketId).emit('challenge-incoming', {
       fromSocketId: socket.id,
       fromUsername: me.username,
+      timeControl: tc.label,
     });
   });
 
   socket.on('accept-challenge', ({ fromSocketId }) => {
     const me = lobby.get(socket.id);
-    const challenger = lobby.get(fromSocketId);
-    if (!me || !challenger || fromSocketId === socket.id) {
+    const pending = pendingChallenges.get(socket.id);
+    if (!me || !pending || pending.challengerId !== fromSocketId) {
       socket.emit('error-msg', { message: 'Invalid challenge.' });
       return;
     }
+    pendingChallenges.delete(socket.id);
 
     const white = Math.random() < 0.5 ? fromSocketId : socket.id;
     const black = white === fromSocketId ? socket.id : fromSocketId;
     const gameId = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const chess = new Chess();
+    const tc = pending.timeControl;
+    const now = Date.now();
     const game = {
       chess,
       white,
       black,
       gameId,
       explored: { w: new Set(), b: new Set() },
+      pathVis: { w: new Set(), b: new Set() },
+      timeControl: tc,
+      whiteTimeMs: tc.initialMs,
+      blackTimeMs: tc.initialMs,
+      clockLastAt: now,
+      fenLog: [chess.fen()],
+      sanLog: [],
+      manualResult: null,
+      manualReason: null,
     };
 
     leaveLobby(socket.id);
     leaveLobby(fromSocketId);
+    clearPendingForChallenger(fromSocketId);
 
     games.set(gameId, game);
     gamesBySocket.set(white, game);
     gamesBySocket.set(black, game);
 
-    io.to(white).emit('game-start', { gameId, color: 'w' });
-    io.to(black).emit('game-start', { gameId, color: 'b' });
+    io.to(white).emit('game-start', { gameId, color: 'w', timeControl: tc.label });
+    io.to(black).emit('game-start', { gameId, color: 'b', timeControl: tc.label });
     emitGameState(game);
   });
 
@@ -140,7 +211,7 @@ io.on('connection', (socket) => {
       socket.emit('error-msg', { message: 'No game to leave.' });
       return;
     }
-    if (!game.chess.isGameOver()) {
+    if (!isGameOver(game)) {
       socket.emit('error-msg', { message: 'You can return to the lobby after the game ends.' });
       return;
     }
@@ -153,6 +224,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('decline-challenge', ({ fromSocketId }) => {
+    pendingChallenges.delete(socket.id);
     io.to(fromSocketId).emit('challenge-declined', {});
   });
 
@@ -163,7 +235,7 @@ io.on('connection', (socket) => {
       socket.emit('legal-moves', { from: replyFrom, squares: [] });
       return;
     }
-    if (!game || game.chess.isGameOver()) {
+    if (!game || isGameOver(game)) {
       socket.emit('legal-moves', { from: replyFrom, squares: [] });
       return;
     }
@@ -183,6 +255,11 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (isGameOver(game)) {
+      socket.emit('error-msg', { message: 'Game is over.' });
+      return;
+    }
+
     const myColor = game.white === socket.id ? 'w' : 'b';
     if (game.chess.turn() !== myColor) {
       socket.emit('error-msg', { message: 'Not your turn.' });
@@ -190,11 +267,57 @@ io.on('connection', (socket) => {
     }
 
     const explored = myColor === 'w' ? game.explored.w : game.explored.b;
+    const prevW = game.whiteTimeMs;
+    const prevB = game.blackTimeMs;
+    const prevAt = game.clockLastAt;
+    const now = Date.now();
+
+    if (game.timeControl) {
+      const elapsed = Math.max(0, now - game.clockLastAt);
+      if (myColor === 'w') game.whiteTimeMs -= elapsed;
+      else game.blackTimeMs -= elapsed;
+      game.clockLastAt = now;
+      if (game.whiteTimeMs <= 0) {
+        game.manualResult = '0-1';
+        game.manualReason = 'time';
+        recordPly(game, '(time)');
+        emitGameState(game);
+        return;
+      }
+      if (game.blackTimeMs <= 0) {
+        game.manualResult = '1-0';
+        game.manualReason = 'time';
+        recordPly(game, '(time)');
+        emitGameState(game);
+        return;
+      }
+    }
+
     const outcome = resolveDarkMove(game.chess, from, to, promotion, explored);
 
     if (outcome.kind === 'error') {
+      if (game.timeControl) {
+        game.whiteTimeMs = prevW;
+        game.blackTimeMs = prevB;
+        game.clockLastAt = prevAt;
+      }
       socket.emit('error-msg', { message: outcome.message });
       return;
+    }
+
+    if (outcome.kind === 'moved') {
+      addPathSquaresForMove(game.pathVis[outcome.move.color], outcome.move);
+      recordPly(game, outcome.move.san);
+      if (game.timeControl) {
+        if (myColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
+        else game.blackTimeMs += game.timeControl.incrementMs;
+      }
+    } else if (outcome.kind === 'passed' || outcome.kind === 'check_flash') {
+      recordPly(game, '--');
+      if (game.timeControl) {
+        if (myColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
+        else game.blackTimeMs += game.timeControl.incrementMs;
+      }
     }
 
     if (outcome.kind === 'check_flash') {
@@ -208,6 +331,8 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     leaveLobby(socket.id);
+    pendingChallenges.delete(socket.id);
+    clearPendingForChallenger(socket.id);
     const game = gamesBySocket.get(socket.id);
     if (game) {
       const opp = game.white === socket.id ? game.black : game.white;

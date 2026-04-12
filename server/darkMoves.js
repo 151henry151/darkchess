@@ -30,7 +30,12 @@ function enPassantSquare(chess) {
  * @param {import('chess.js').Chess} chess
  */
 export function passTurnWasteMove(chess) {
-  const parts = chess.fen().split(' ');
+  /** Prefer null move — preserves `chess` move history (used for captures etc.). `load()` clears history and broke fog paths. */
+  if (!chess.inCheck()) {
+    chess.move('--');
+    return;
+  }
+  const parts = chess.fen().split(/\s+/);
   const stm = parts[1];
   parts[1] = stm === 'w' ? 'b' : 'w';
   parts[3] = '-';

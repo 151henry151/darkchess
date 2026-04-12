@@ -109,21 +109,37 @@ function captureVictimSquare(move) {
 }
 
 /**
- * Squares this viewer can see: own piece squares, paths of own moves only,
- * and squares where the opponent captured this viewer's pieces.
+ * Merge path squares from a move into a persistent per-game set.
+ * @param {Set<string>} pathSet
+ * @param {import('chess.js').Move} move
+ */
+export function addPathSquaresForMove(pathSet, move) {
+  for (const sq of pathSquaresForMove(move)) {
+    pathSet.add(sq);
+  }
+}
+
+/**
+ * Squares this viewer can see: own piece squares, accumulated paths of own moves,
+ * and squares where the opponent captured this viewer’s pieces.
+ *
+ * `pathSquares` is cumulative on the server — do not derive own paths from
+ * `chess.history()` alone; `chess.load()` clears history on wasted turns.
+ *
  * @param {import('chess.js').Chess} chess
  * @param {'w' | 'b'} viewerColor
  * @param {Iterable<string> | null | undefined} exploredSquares — permanently revealed by probes
+ * @param {Iterable<string>} pathSquares — squares revealed by this viewer’s own moves
  */
-export function getVisibleSquaresForViewer(chess, viewerColor, exploredSquares) {
+export function getVisibleSquaresForViewer(chess, viewerColor, exploredSquares, pathSquares) {
   const visible = new Set();
 
+  for (const sq of pathSquares) {
+    visible.add(sq);
+  }
+
   for (const move of chess.history({ verbose: true })) {
-    if (move.color === viewerColor) {
-      for (const sq of pathSquaresForMove(move)) {
-        visible.add(sq);
-      }
-    } else {
+    if (move.color !== viewerColor) {
       const victimSq = captureVictimSquare(move);
       if (victimSq) {
         visible.add(victimSq);
@@ -154,9 +170,10 @@ export function getVisibleSquaresForViewer(chess, viewerColor, exploredSquares) 
  * @param {import('chess.js').Chess} chess
  * @param {'w' | 'b'} viewerColor
  * @param {Iterable<string> | null | undefined} exploredSquares
+ * @param {Iterable<string>} pathSquares
  */
-export function getMaskedBoardPayload(chess, viewerColor, exploredSquares) {
-  const visible = getVisibleSquaresForViewer(chess, viewerColor, exploredSquares);
+export function getMaskedBoardPayload(chess, viewerColor, exploredSquares, pathSquares) {
+  const visible = getVisibleSquaresForViewer(chess, viewerColor, exploredSquares, pathSquares);
   const board = chess.board();
 
   const squares = {};
@@ -181,4 +198,48 @@ export function getMaskedBoardPayload(chess, viewerColor, exploredSquares) {
   }
 
   return squares;
+}
+
+/**
+ * Full board for post-game replay (no fog).
+ * @param {import('chess.js').Chess} chess
+ */
+export function getFullBoardPayload(chess) {
+  const squares = {};
+  const files = 'abcdefgh';
+  const board = chess.board();
+  for (let rank = 8; rank >= 1; rank--) {
+    for (let fi = 0; fi < 8; fi++) {
+      const sq = files[fi] + rank;
+      const row = 8 - rank;
+      const col = fi;
+      const p = board[row][col];
+      if (p) {
+        squares[sq] = { cell: 'piece', piece: { type: p.type, color: p.color } };
+      } else {
+        squares[sq] = { cell: 'empty' };
+      }
+    }
+  }
+  return squares;
+}
+
+/**
+ * Counts of opponent pieces captured (by type, excluding king).
+ * @param {import('chess.js').Chess} chess
+ */
+export function getCaptureTallies(chess) {
+  /** @type {Record<string, number>} */
+  const w = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  /** @type {Record<string, number>} */
+  const b = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  for (const m of chess.history({ verbose: true })) {
+    if (m.san === '--') continue;
+    if (!m.captured) continue;
+    const t = m.captured;
+    if (t === 'k') continue;
+    if (m.color === 'w' && w[t] !== undefined) w[t]++;
+    if (m.color === 'b' && b[t] !== undefined) b[t]++;
+  }
+  return { w, b };
 }

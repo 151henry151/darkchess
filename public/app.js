@@ -9,10 +9,18 @@ let selectedSquare = null;
 let legalTargets = null;
 let pendingPromotion = null;
 
+/** Post-game full-board replay */
+let reviewState = null;
+
+/** @type {ReturnType<typeof setInterval> | null} */
+let clockInterval = null;
+
 const PIECES = {
   w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
   b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
 };
+
+const ORDER = ['q', 'r', 'b', 'n', 'p'];
 
 function $(id) {
   return document.getElementById(id);
@@ -51,18 +59,96 @@ function forEachRankRow(viewerIsBlack, fn) {
   }
 }
 
+function formatClock(ms) {
+  if (ms <= 0) return '0:00';
+  const s = Math.ceil(ms / 1000);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${r.toString().padStart(2, '0')}`;
+}
+
+function stopClockLoop() {
+  if (clockInterval) {
+    clearInterval(clockInterval);
+    clockInterval = null;
+  }
+}
+
+function startClockLoop() {
+  stopClockLoop();
+  clockInterval = setInterval(updateClockDisplay, 200);
+}
+
+function updateClockDisplay() {
+  if (!gameState || gameState.isGameOver || reviewState) {
+    stopClockLoop();
+    return;
+  }
+  const tc = gameState.timeControl;
+  if (!tc) {
+    $('clock-w').textContent = '—';
+    $('clock-b').textContent = '—';
+    return;
+  }
+  let w = gameState.whiteTimeMs;
+  let b = gameState.blackTimeMs;
+  const turn = gameState.turn;
+  const last = gameState.clockLastAt;
+  const now = Date.now();
+  const elapsed = Math.max(0, now - last);
+  if (turn === 'w') w = Math.max(0, w - elapsed);
+  else b = Math.max(0, b - elapsed);
+  $('clock-w').textContent = formatClock(w);
+  $('clock-b').textContent = formatClock(b);
+  $('clock-w-wrap').classList.toggle('clock-active', turn === 'w');
+  $('clock-b-wrap').classList.toggle('clock-active', turn === 'b');
+}
+
+function renderCaptureTrays() {
+  const mineEl = $('capture-mine');
+  const oppEl = $('capture-opp');
+  if (!gameState || !gameState.captures) {
+    mineEl.textContent = '';
+    oppEl.textContent = '';
+    return;
+  }
+  const { mine, opponent } = gameState.captures;
+  mineEl.textContent = talliesToGlyphs(mine, gameState.color);
+  oppEl.textContent = talliesToGlyphs(opponent, gameState.color === 'w' ? 'b' : 'w');
+}
+
+function talliesToGlyphs(tallies, color) {
+  if (!tallies) return '';
+  const parts = [];
+  for (const t of ORDER) {
+    const n = tallies[t] || 0;
+    const sym = PIECES[color][t] || '?';
+    for (let i = 0; i < n; i++) parts.push(sym);
+  }
+  return parts.join('\u2009');
+}
+
+function getBoardDataForRender() {
+  if (reviewState && reviewState.boards[reviewState.index] != null) {
+    return { board: reviewState.boards[reviewState.index], fogOff: true };
+  }
+  if (!gameState) return { board: null, fogOff: false };
+  return { board: gameState.board, fogOff: false };
+}
+
 function renderBoard() {
   const boardEl = $('board');
   boardEl.innerHTML = '';
 
-  if (!gameState) return;
+  const { board, fogOff } = getBoardDataForRender();
+  if (!board) return;
 
-  const viewerIsBlack = gameState.color === 'b';
-  const board = gameState.board;
-  const myColor = gameState.color;
-  const turn = gameState.turn;
-  const inCheck = gameState.inCheck;
-  const over = gameState.isGameOver;
+  const viewerIsBlack = gameState && gameState.color === 'b';
+  const myColor = gameState ? gameState.color : 'w';
+  const turn = gameState ? gameState.turn : 'w';
+  const inCheck = gameState ? gameState.inCheck : false;
+  const over = gameState ? gameState.isGameOver : true;
+  const inReview = !!reviewState;
 
   const makeSquare = (sq, cell) => {
     const div = document.createElement('div');
@@ -73,9 +159,9 @@ function renderBoard() {
       cell = { cell: 'hidden' };
     }
 
-    const isLegalDest = legalTargets && legalTargets.has(sq);
+    const isLegalDest = !inReview && legalTargets && legalTargets.has(sq);
 
-    if (cell.cell === 'hidden') {
+    if (!fogOff && cell.cell === 'hidden') {
       div.classList.add('fog', squareColor(sq));
       div.textContent = '';
       div.title = 'Fog — unknown';
@@ -97,10 +183,10 @@ function renderBoard() {
       div.textContent = PIECES[color][type] ?? '?';
       const isMine = color === myColor;
       const kingHere = type === 'k' && color === myColor;
-      if (kingHere && inCheck && turn === myColor) {
+      if (kingHere && inCheck && turn === myColor && !inReview) {
         div.classList.add('in-check');
       }
-      if (isMine && turn === myColor && !over) {
+      if (isMine && turn === myColor && !over && !inReview) {
         div.classList.add('selectable');
         div.title = 'Your piece — click to move';
       }
@@ -138,6 +224,7 @@ function renderBoard() {
 
 function onSquareClick(sq, cell) {
   showError('move-error', '');
+  if (reviewState) return;
   if (!gameState || gameState.isGameOver) return;
 
   const myColor = gameState.color;
@@ -192,6 +279,45 @@ function sendMove(from, to, promotion) {
   $('promotion-modal').classList.add('hidden');
 }
 
+function syncReplayPanel() {
+  const panel = $('replay-panel');
+  if (!gameState?.isGameOver || !gameState.replay?.boards?.length) {
+    panel.classList.add('hidden');
+    if (!gameState?.isGameOver) reviewState = null;
+    return;
+  }
+  if (!reviewState || reviewState.boards !== gameState.replay.boards) {
+    const n = gameState.replay.boards.length;
+    reviewState = {
+      boards: gameState.replay.boards,
+      sans: gameState.replay.sans || [],
+      index: n - 1,
+    };
+  }
+  const slider = $('replay-slider');
+  slider.max = String(gameState.replay.boards.length - 1);
+  slider.value = String(reviewState.index);
+  $('replay-san').textContent = replaySanText();
+  panel.classList.remove('hidden');
+}
+
+function replaySanText() {
+  if (!reviewState) return '';
+  const i = reviewState.index;
+  if (i <= 0) return 'Start position';
+  const s = reviewState.sans[i - 1];
+  return s ? `Position after ${s}` : `Ply ${i}`;
+}
+
+function setReplayIndex(i) {
+  if (!reviewState || !gameState?.replay?.boards) return;
+  const max = gameState.replay.boards.length - 1;
+  reviewState.index = Math.max(0, Math.min(max, i));
+  $('replay-slider').value = String(reviewState.index);
+  $('replay-san').textContent = replaySanText();
+  renderBoard();
+}
+
 function renderLobby(users) {
   const list = $('lobby-list');
   const empty = $('lobby-empty');
@@ -209,7 +335,8 @@ function renderLobby(users) {
     btn.className = 'btn primary';
     btn.textContent = 'Challenge';
     btn.addEventListener('click', () => {
-      socket.emit('challenge', { targetSocketId: u.socketId });
+      const tc = $('time-control')?.value || '10+0';
+      socket.emit('challenge', { targetSocketId: u.socketId, timeControl: tc });
     });
     li.appendChild(span);
     li.appendChild(btn);
@@ -252,9 +379,11 @@ function connectSocket() {
     showError('move-error', message);
   });
 
-  socket.on('challenge-incoming', ({ fromSocketId, fromUsername }) => {
+  socket.on('challenge-incoming', ({ fromSocketId, fromUsername, timeControl }) => {
     pendingChallengeFrom = fromSocketId;
     $('challenger-name').textContent = fromUsername;
+    const tc = timeControl || '10+0';
+    $('challenge-tc').textContent = tc;
     $('challenge-banner').classList.remove('hidden');
   });
 
@@ -262,9 +391,11 @@ function connectSocket() {
     /* optional toast */
   });
 
-  socket.on('game-start', () => {
+  socket.on('game-start', ({ timeControl }) => {
     $('challenge-banner').classList.add('hidden');
     pendingChallengeFrom = null;
+    reviewState = null;
+    $('game-tc').textContent = timeControl ? `Time: ${timeControl}` : '';
     setView('game');
   });
 
@@ -272,6 +403,7 @@ function connectSocket() {
     gameState = state;
     const role = state.color === 'w' ? 'White' : 'Black';
     $('game-role').textContent = `You are ${role}.`;
+    $('game-tc').textContent = state.timeControl?.label ? `Time: ${state.timeControl.label}` : '';
 
     let status = '';
     if (state.isGameOver) {
@@ -287,6 +419,19 @@ function connectSocket() {
 
     selectedSquare = null;
     legalTargets = null;
+
+    if (state.timeControl) {
+      $('clocks').classList.remove('hidden');
+      updateClockDisplay();
+      if (!state.isGameOver) startClockLoop();
+      else stopClockLoop();
+    } else {
+      $('clocks').classList.add('hidden');
+      stopClockLoop();
+    }
+
+    renderCaptureTrays();
+    syncReplayPanel();
     renderBoard();
   });
 
@@ -310,6 +455,9 @@ function connectSocket() {
   socket.on('returned-to-lobby', () => {
     gameState = null;
     legalTargets = null;
+    reviewState = null;
+    stopClockLoop();
+    $('replay-panel').classList.add('hidden');
     setView('lobby');
     $('return-lobby').classList.add('hidden');
     socket.emit('join-lobby', { username: myUsername });
@@ -318,6 +466,8 @@ function connectSocket() {
   socket.on('opponent-left', () => {
     gameState = null;
     legalTargets = null;
+    reviewState = null;
+    stopClockLoop();
     $('game-status').textContent = 'Opponent disconnected. Returning to lobby…';
     setTimeout(() => {
       setView('lobby');
@@ -360,6 +510,17 @@ document.querySelectorAll('.promo-buttons button').forEach((btn) => {
 
 $('return-lobby').addEventListener('click', () => {
   if (socket) socket.emit('return-lobby');
+});
+
+$('replay-slider').addEventListener('input', (e) => {
+  setReplayIndex(parseInt(e.target.value, 10));
+});
+
+$('replay-prev').addEventListener('click', () => setReplayIndex((reviewState?.index ?? 1) - 1));
+$('replay-next').addEventListener('click', () => setReplayIndex((reviewState?.index ?? 0) + 1));
+$('replay-start').addEventListener('click', () => setReplayIndex(0));
+$('replay-end').addEventListener('click', () => {
+  if (reviewState?.boards) setReplayIndex(reviewState.boards.length - 1);
 });
 
 connectSocket();

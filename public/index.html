@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dark Chess</title>
-    <link rel="stylesheet" href="style.css?v=1.1.0" />
+    <link rel="stylesheet" href="style.css?v=1.4.0" />
   </head>
   <body>
     <div id="app">
@@ -29,12 +29,27 @@
         <h2>Lobby</h2>
         <p>Logged in as <strong id="lobby-me"></strong></p>
         <p class="hint">Challenge someone to play. White / black is assigned at random.</p>
+        <label class="field time-control-field">
+          <span>Time control (min + inc sec)</span>
+          <select id="time-control" class="time-control-select" title="Clock for each player">
+            <option value="1+0">1+0 (Bullet)</option>
+            <option value="3+0">3+0</option>
+            <option value="3+2">3+2</option>
+            <option value="5+0">5+0 (Blitz)</option>
+            <option value="10+0" selected>10+0</option>
+            <option value="15+10">15+10</option>
+            <option value="30+0">30+0</option>
+          </select>
+        </label>
         <ul id="lobby-list" class="lobby-list"></ul>
         <p id="lobby-empty" class="muted">No one else here yet — open another tab or share the link.</p>
       </section>
 
       <section id="challenge-banner" class="banner hidden">
-        <p><span id="challenger-name"></span> wants to play.</p>
+        <p>
+          <span id="challenger-name"></span> wants to play
+          <span class="muted">(<span id="challenge-tc">10+0</span>)</span>.
+        </p>
         <div class="row">
           <button id="accept-challenge" type="button" class="btn primary">Accept</button>
           <button id="decline-challenge" type="button" class="btn">Decline</button>
@@ -44,10 +59,42 @@
       <section id="game-section" class="panel hidden">
         <div class="game-head">
           <p id="game-role"></p>
+          <p id="game-tc" class="muted game-tc"></p>
+          <div id="clocks" class="clocks" aria-label="Clocks">
+            <div class="clock" id="clock-w-wrap">
+              <span class="clock-label">White</span>
+              <span class="clock-time" id="clock-w">—</span>
+            </div>
+            <div class="clock" id="clock-b-wrap">
+              <span class="clock-label">Black</span>
+              <span class="clock-time" id="clock-b">—</span>
+            </div>
+          </div>
           <p id="game-status"></p>
+        </div>
+        <div class="capture-trays">
+          <div class="capture-tray" id="capture-mine-wrap">
+            <span class="capture-label">You captured</span>
+            <span id="capture-mine" class="capture-pieces"></span>
+          </div>
+          <div class="capture-tray" id="capture-opp-wrap">
+            <span class="capture-label">Opponent captured</span>
+            <span id="capture-opp" class="capture-pieces"></span>
+          </div>
         </div>
         <div id="board-wrap">
           <div id="board" class="board" aria-label="Chessboard"></div>
+        </div>
+        <div id="replay-panel" class="replay-panel hidden">
+          <p class="replay-title">Fog cleared — review the full game</p>
+          <div class="replay-controls">
+            <button type="button" class="btn" id="replay-start" title="Start">|◀</button>
+            <button type="button" class="btn" id="replay-prev" title="Previous">◀</button>
+            <input type="range" id="replay-slider" min="0" max="0" value="0" />
+            <button type="button" class="btn" id="replay-next" title="Next">▶</button>
+            <button type="button" class="btn" id="replay-end" title="End">▶|</button>
+          </div>
+          <p id="replay-san" class="replay-san muted"></p>
         </div>
         <p id="move-error" class="error" hidden></p>
         <button id="return-lobby" type="button" class="btn hidden">Return to lobby</button>
@@ -68,6 +115,6 @@
     </div>
 
     <script src="socket.io/socket.io.js"></script>
-    <script type="module" src="app.js?v=1.1.0"></script>
+    <script type="module" src="app.js?v=1.4.0"></script>
   </body>
 </html>
