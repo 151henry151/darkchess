@@ -2,6 +2,10 @@
 
 A **multiplayer web chess** game where each player’s view of the board is **partially hidden**: you always see your own pieces, but you only discover the rest of the board along **paths that pieces have actually traveled**. Standard chess rules apply; the server is authoritative for legality and game state.
 
+## Credits
+
+**Charlie Bishop** conceived **Dark Chess**—the original inspiration and the rules as played here. This repository’s author collaborated with Charlie to refine the design, wrote the prompts used to implement the software, and stayed in consultation with him throughout development.
+
 ## Features
 
 - **Fog-of-war board** — You always see your pieces and squares your own moves have crossed. Opponent moves do not reveal the board for you. Enemy pieces appear only on squares you can see (including the square when they capture your piece).
@@ -118,7 +122,9 @@ From **v1.3.1**, static assets use **relative** URLs and the Socket.IO client us
 
 ## License
 
-ISC (see `package.json`).
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation, either **version 3** of the License, or (at your option) any later version. See the [`LICENSE`](LICENSE) file for the full text.
+
+Third-party libraries (e.g. [chess.js](https://github.com/jhlywa/chess.js), [Express](https://expressjs.com/), [Socket.IO](https://socket.io/)) remain under their respective licenses.
 
 ## Changelog
 
