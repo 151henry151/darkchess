@@ -6,6 +6,7 @@
 
 import { Chess } from 'chess.js';
 import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
+import { knightPathSquaresForRoute } from '../public/knightRoutes.js';
 import { getVisibleSquaresForViewer, pathSquaresForMove, squareFromRC } from './dark.js';
 
 const PIECE_VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
@@ -55,7 +56,7 @@ function promotionChoices(chess, from, to, botColor) {
 /**
  * Pick a move for the bot. Uses only partial visibility for scoring; legality from true game.
  * @param {object} game — same shape as index game (chess, explored, pathVis, botColor)
- * @returns {{ from: string; to: string; promotion?: string } | null}
+ * @returns {{ from: string; to: string; promotion?: string; knightRoute?: 0 | 1 } | null}
  */
 export function chooseBotMove(game) {
   const chess = game.chess;
@@ -67,7 +68,7 @@ export function chooseBotMove(game) {
   const files = 'abcdefgh';
 
   let best = -Infinity;
-  /** @type {{ from: string; to: string; promotion?: string }[]} */
+  /** @type {{ from: string; to: string; promotion?: string; knightRoute?: 0 | 1 }[]} */
   const ties = [];
 
   for (let rank = 1; rank <= 8; rank++) {
@@ -85,13 +86,20 @@ export function chooseBotMove(game) {
         for (const promotion of promotionChoices(chess, from, to, botColor)) {
           const copy = new Chess(chess.fen());
           const ex = cloneSet(explored);
-          const outcome = resolveDarkMove(copy, from, to, promotion, ex);
+          const kr = piece.type === 'n' ? 0 : undefined;
+          const outcome = resolveDarkMove(copy, from, to, promotion, ex, { knightRoute: kr });
           if (outcome.kind === 'error') continue;
 
           const pathVis = cloneSet(basePathVis);
           if (outcome.kind === 'moved') {
-            for (const sq of pathSquaresForMove(outcome.move)) {
-              pathVis.add(sq);
+            if (outcome.move.piece === 'n' && outcome.knightRoute != null) {
+              for (const sq of knightPathSquaresForRoute(from, to, outcome.knightRoute)) {
+                pathVis.add(sq);
+              }
+            } else {
+              for (const sq of pathSquaresForMove(outcome.move)) {
+                pathVis.add(sq);
+              }
             }
           }
 
@@ -110,5 +118,10 @@ export function chooseBotMove(game) {
   }
 
   if (ties.length === 0) return null;
-  return ties[Math.floor(Math.random() * ties.length)];
+  const picked = ties[Math.floor(Math.random() * ties.length)];
+  const fp = game.chess.get(picked.from);
+  if (fp?.type === 'n') {
+    return { ...picked, knightRoute: /** @type {0 | 1} */ (Math.floor(Math.random() * 2)) };
+  }
+  return picked;
 }

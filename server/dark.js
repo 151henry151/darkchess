@@ -6,6 +6,8 @@
  * Optional **explored** squares come from wasted turns (failed pawn probes, etc.).
  */
 
+import { knightPathSquaresForRoute } from '../public/knightRoutes.js';
+
 export function squareFromRC(row, col) {
   const file = String.fromCharCode(97 + col);
   const rank = 8 - row;
@@ -115,6 +117,16 @@ function captureVictimSquare(move) {
  */
 export function addPathSquaresForMove(pathSet, move) {
   for (const sq of pathSquaresForMove(move)) {
+    pathSet.add(sq);
+  }
+}
+
+/**
+ * Knight fog path: full L (including intermediates) for the chosen route.
+ * @param {0 | 1} routeIndex
+ */
+export function addPathSquaresForKnightRoute(pathSet, from, to, routeIndex) {
+  for (const sq of knightPathSquaresForRoute(from, to, routeIndex)) {
     pathSet.add(sq);
   }
 }

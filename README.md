@@ -23,7 +23,7 @@ The server keeps the **true** position and, per player, a **persistent set of pa
 1. **Your pieces** — Every square occupied by your own army is always visible (and you always see those pieces).
 2. **Your traveled squares** — Only squares that lie on **your** moves’ paths (cumulative) become visible. Your opponent’s moves do **not** light the board for you. Path rules per move:
    - Pawns — each step (including the middle square of a two-step advance).
-   - Knights — start and end squares.
+   - Knights — you choose which of the two valid L-shaped routes the knight uses; **every square on that L** (including jumped intermediates) becomes visible.
    - Sliding pieces — every square along the ray from start to end, inclusive.
    - Kings — start and end; **castling** includes the full king and rook paths.
    - **En passant** — the captured pawn’s square is on your path when you take en passant.

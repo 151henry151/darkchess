@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dark Chess</title>
-    <link rel="stylesheet" href="style.css?v=1.6.0" />
+    <link rel="stylesheet" href="style.css?v=1.7.0" />
   </head>
   <body>
     <div id="app">
@@ -108,6 +108,14 @@
           <p id="replay-san" class="replay-san muted"></p>
         </div>
         <p id="move-error" class="error" hidden></p>
+        <div id="knight-pick-bar" class="knight-pick-bar hidden" aria-live="polite">
+          <p class="knight-pick-hint">Which L-path? (yellow = two steps one way, then one; green = the other)</p>
+          <div class="knight-pick-buttons">
+            <button type="button" id="knight-pick-a" class="btn knight-pick-a">Yellow path</button>
+            <button type="button" id="knight-pick-b" class="btn knight-pick-b">Green path</button>
+            <button type="button" id="knight-pick-cancel" class="btn">Cancel</button>
+          </div>
+        </div>
         <div class="game-actions">
           <button id="resign" type="button" class="btn danger hidden">Resign</button>
           <button id="return-lobby" type="button" class="btn hidden">Return to lobby</button>
@@ -129,6 +137,6 @@
     </div>
 
     <script src="socket.io/socket.io.js"></script>
-    <script type="module" src="app.js?v=1.6.0"></script>
+    <script type="module" src="app.js?v=1.7.0"></script>
   </body>
 </html>

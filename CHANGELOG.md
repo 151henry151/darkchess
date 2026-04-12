@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-04-11
+
+### Added
+
+- **Knight L-path choice** — After choosing a knight destination, the two possible L-shaped routes flash (yellow then green), then stay outlined; pick a route by clicking a square unique to one color or using **Yellow path** / **Green path**; `move` accepts `knightRoute` `0` or `1`
+- **`public/knightRoutes.js`** — Shared geometry for the two knight traces; server fog uses the chosen route via `addPathSquaresForKnightRoute`
+
 ## [1.6.0] - 2026-04-11
 
 ### Added

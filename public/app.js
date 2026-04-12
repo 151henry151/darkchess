@@ -1,3 +1,5 @@
+import { knightRoutesFromTo } from './knightRoutes.js';
+
 /** @type {import('socket.io-client').Socket | null} */
 let socket = null;
 
@@ -8,6 +10,9 @@ let selectedSquare = null;
 /** @type {Set<string> | null} destination squares from server; null = none / stale */
 let legalTargets = null;
 let pendingPromotion = null;
+
+/** Knight L-path choice: flash step 0–1, then step 2 = pick */
+let pendingKnight = null;
 
 /** Post-game full-board replay */
 let reviewState = null;
@@ -35,6 +40,38 @@ function showError(elId, msg) {
   }
   el.hidden = false;
   el.textContent = msg;
+}
+
+function clearKnightPick() {
+  pendingKnight = null;
+  $('knight-pick-bar')?.classList.add('hidden');
+}
+
+/** After choosing a knight destination: flash each L-path, then pick yellow vs green. */
+function startKnightPathPick(from, to) {
+  const routes = knightRoutesFromTo(from, to);
+  if (!routes) return;
+  pendingKnight = {
+    from,
+    to,
+    route0: routes.route0,
+    route1: routes.route1,
+    step: 0,
+  };
+  selectedSquare = null;
+  legalTargets = null;
+  renderBoard();
+  setTimeout(() => {
+    if (!pendingKnight || pendingKnight.from !== from || pendingKnight.to !== to) return;
+    pendingKnight.step = 1;
+    renderBoard();
+    setTimeout(() => {
+      if (!pendingKnight || pendingKnight.from !== from || pendingKnight.to !== to) return;
+      pendingKnight.step = 2;
+      renderBoard();
+      $('knight-pick-bar')?.classList.remove('hidden');
+    }, 480);
+  }, 480);
 }
 
 function squareColor(sq) {
@@ -150,6 +187,19 @@ function renderBoard() {
   const over = gameState ? gameState.isGameOver : true;
   const inReview = !!reviewState;
 
+  const addKnightPathClasses = (div, sq) => {
+    if (!pendingKnight || pendingKnight.step < 0 || pendingKnight.step > 2) return;
+    const { route0, route1, step } = pendingKnight;
+    const on0 = route0.includes(sq);
+    const on1 = route1.includes(sq);
+    if (step === 0 && on0) div.classList.add('knight-route-flash-a');
+    if (step === 1 && on1) div.classList.add('knight-route-flash-b');
+    if (step === 2) {
+      if (on0) div.classList.add('knight-route-a');
+      if (on1) div.classList.add('knight-route-b');
+    }
+  };
+
   const makeSquare = (sq, cell) => {
     const div = document.createElement('div');
     div.className = 'square';
@@ -172,6 +222,7 @@ function renderBoard() {
       if (selectedSquare === sq) {
         div.classList.add('selected');
       }
+      addKnightPathClasses(div, sq);
       div.addEventListener('click', () => onSquareClick(sq, cell));
       return div;
     }
@@ -206,6 +257,8 @@ function renderBoard() {
       div.classList.add('selected');
     }
 
+    addKnightPathClasses(div, sq);
+
     div.addEventListener('click', () => onSquareClick(sq, cell));
     return div;
   };
@@ -229,6 +282,46 @@ function onSquareClick(sq, cell) {
 
   const myColor = gameState.color;
   if (gameState.turn !== myColor) return;
+
+  if (pendingKnight && pendingKnight.step === 2) {
+    const { route0, route1, from, to } = pendingKnight;
+    const s0 = new Set(route0);
+    const s1 = new Set(route1);
+    const ex0 = route0.filter((s) => !s1.has(s));
+    const ex1 = route1.filter((s) => !s0.has(s));
+
+    if (cell.cell === 'piece' && cell.piece.color === myColor && sq !== from) {
+      clearKnightPick();
+      selectedSquare = sq;
+      legalTargets = null;
+      if (socket) socket.emit('request-legal-moves', { from: sq });
+      renderBoard();
+      return;
+    }
+
+    if (ex0.includes(sq)) {
+      sendMove(from, to, null, 0);
+      return;
+    }
+    if (ex1.includes(sq)) {
+      sendMove(from, to, null, 1);
+      return;
+    }
+    if (sq === from) {
+      clearKnightPick();
+      renderBoard();
+      return;
+    }
+    showError(
+      'move-error',
+      'Choose which L-path: click a square on only one color, or use the yellow / green buttons.',
+    );
+    return;
+  }
+
+  if (pendingKnight && pendingKnight.step < 2) {
+    return;
+  }
 
   if (cell.cell === 'hidden' && !selectedSquare) {
     return;
@@ -267,12 +360,18 @@ function onSquareClick(sq, cell) {
     return;
   }
 
+  if (pt === 'n') {
+    startKnightPathPick(from, sq);
+    return;
+  }
+
   sendMove(from, sq, null);
 }
 
-function sendMove(from, to, promotion) {
+function sendMove(from, to, promotion, knightRoute) {
   if (!socket) return;
-  socket.emit('move', { from, to, promotion });
+  socket.emit('move', { from, to, promotion, knightRoute });
+  clearKnightPick();
   selectedSquare = null;
   legalTargets = null;
   pendingPromotion = null;
@@ -375,6 +474,7 @@ function connectSocket() {
   });
 
   socket.on('error-msg', ({ message }) => {
+    clearKnightPick();
     showError('gate-error', message);
     showError('move-error', message);
   });
@@ -420,6 +520,7 @@ function connectSocket() {
     $('return-lobby').classList.toggle('hidden', !state.isGameOver);
     $('resign')?.classList.toggle('hidden', state.isGameOver);
 
+    clearKnightPick();
     selectedSquare = null;
     legalTargets = null;
 
@@ -459,6 +560,7 @@ function connectSocket() {
     gameState = null;
     legalTargets = null;
     reviewState = null;
+    clearKnightPick();
     stopClockLoop();
     $('replay-panel').classList.add('hidden');
     $('resign')?.classList.add('hidden');
@@ -471,6 +573,7 @@ function connectSocket() {
     gameState = null;
     legalTargets = null;
     reviewState = null;
+    clearKnightPick();
     stopClockLoop();
     $('resign')?.classList.add('hidden');
     $('game-status').textContent = 'Opponent disconnected. Returning to lobby…';
@@ -529,6 +632,23 @@ $('resign')?.addEventListener('click', () => {
   if (!socket || !gameState || gameState.isGameOver) return;
   if (!confirm('Resign this game? You will lose.')) return;
   socket.emit('resign');
+});
+
+$('knight-pick-a')?.addEventListener('click', () => {
+  if (!pendingKnight || pendingKnight.step !== 2) return;
+  const { from, to } = pendingKnight;
+  sendMove(from, to, null, 0);
+});
+
+$('knight-pick-b')?.addEventListener('click', () => {
+  if (!pendingKnight || pendingKnight.step !== 2) return;
+  const { from, to } = pendingKnight;
+  sendMove(from, to, null, 1);
+});
+
+$('knight-pick-cancel')?.addEventListener('click', () => {
+  clearKnightPick();
+  renderBoard();
 });
 
 $('return-lobby').addEventListener('click', () => {

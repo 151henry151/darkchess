@@ -317,10 +317,11 @@ function squaresPseudoIllegalDueToCheck(chess, from) {
  * @param {string} to
  * @param {string | undefined} promotion
  * @param {Set<string>} exploredSet
- * @returns {{ kind: 'moved'; move: import('chess.js').Move } | { kind: 'passed' } | { kind: 'check_flash'; squares: string[] } | { kind: 'error'; message: string }}
+ * @param {{ knightRoute?: 0 | 1 }} [opts] — required for knight moves (which L-path clears fog).
+ * @returns {{ kind: 'moved'; move: import('chess.js').Move; knightRoute?: 0 | 1 } | { kind: 'passed' } | { kind: 'check_flash'; squares: string[] } | { kind: 'error'; message: string }}
  * `check_flash` leaves position and side to move unchanged (illegal self-check attempt).
  */
-export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
+export function resolveDarkMove(chess, from, to, promotion, exploredSet, opts = {}) {
   if (typeof from !== 'string' || typeof to !== 'string' || from.length !== 2 || to.length !== 2) {
     return { kind: 'error', message: 'Bad squares.' };
   }
@@ -332,6 +333,13 @@ export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
   const turn = chess.turn();
   if (piece.color !== turn) {
     return { kind: 'error', message: 'Not your piece.' };
+  }
+
+  if (piece.type === 'n') {
+    const kr = opts.knightRoute;
+    if (kr !== 0 && kr !== 1) {
+      return { kind: 'error', message: 'Choose which way the knight travels.' };
+    }
   }
 
   const slider = trySlider(chess, from, to, promotion, exploredSet);
@@ -357,7 +365,11 @@ export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
   }
 
   if (move) {
-    return { kind: 'moved', move };
+    return {
+      kind: 'moved',
+      move,
+      knightRoute: piece.type === 'n' ? opts.knightRoute : undefined,
+    };
   }
 
   const flash = checkFlashSquaresIfWouldBeInCheck(chess, from, to, promotion);

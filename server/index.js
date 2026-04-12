@@ -7,6 +7,7 @@ import { Chess } from 'chess.js';
 import {
   getMaskedBoardPayload,
   addPathSquaresForMove,
+  addPathSquaresForKnightRoute,
   getFullBoardPayload,
   getCaptureTallies,
 } from './dark.js';
@@ -120,7 +121,16 @@ function gamePayloadForSocket(game, socketId) {
 /** @param {object} game @param {'w' | 'b'} moverColor */
 function applyResolvedOutcome(game, moverColor, outcome) {
   if (outcome.kind === 'moved') {
-    addPathSquaresForMove(game.pathVis[outcome.move.color], outcome.move);
+    if (outcome.move.piece === 'n' && outcome.knightRoute != null) {
+      addPathSquaresForKnightRoute(
+        game.pathVis[outcome.move.color],
+        outcome.move.from,
+        outcome.move.to,
+        outcome.knightRoute,
+      );
+    } else {
+      addPathSquaresForMove(game.pathVis[outcome.move.color], outcome.move);
+    }
     recordPly(game, outcome.move.san);
     if (game.timeControl) {
       if (moverColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
@@ -195,7 +205,9 @@ function runBotMove(game) {
     return;
   }
 
-  const outcome = resolveDarkMove(game.chess, choice.from, choice.to, choice.promotion, explored);
+  const outcome = resolveDarkMove(game.chess, choice.from, choice.to, choice.promotion, explored, {
+    knightRoute: choice.knightRoute,
+  });
 
   if (outcome.kind === 'error') {
     if (game.timeControl) {
@@ -368,7 +380,7 @@ io.on('connection', (socket) => {
     socket.emit('legal-moves', { from: replyFrom, squares });
   });
 
-  socket.on('move', ({ from, to, promotion }) => {
+  socket.on('move', ({ from, to, promotion, knightRoute }) => {
     const game = gamesBySocket.get(socket.id);
     if (!game) {
       socket.emit('error-msg', { message: 'No active game.' });
@@ -413,7 +425,8 @@ io.on('connection', (socket) => {
       }
     }
 
-    const outcome = resolveDarkMove(game.chess, from, to, promotion, explored);
+    const kr = knightRoute === 0 || knightRoute === 1 ? knightRoute : undefined;
+    const outcome = resolveDarkMove(game.chess, from, to, promotion, explored, { knightRoute: kr });
 
     if (outcome.kind === 'error') {
       if (game.timeControl) {

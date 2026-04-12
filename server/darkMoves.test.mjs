@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
+import { knightPathSquaresForRoute } from '../public/knightRoutes.js';
 import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
 
 test('pseudo-legal move that leaves king in check yields check_flash with attackers', () => {
@@ -42,6 +43,31 @@ test('getDarkTargetSquares lists forward square when illegal only due to self-ch
   assert.deepEqual(chess.moves({ square: 'e2', verbose: true }), []);
   const sqs = getDarkTargetSquares(chess, 'e2');
   assert.ok(sqs.includes('e3'));
+});
+
+test('knight move requires knightRoute', () => {
+  const chess = new Chess();
+  const explored = new Set();
+  const r = resolveDarkMove(chess, 'b1', 'c3', undefined, explored, {});
+  assert.equal(r.kind, 'error');
+});
+
+test('knight move with knightRoute and L-path squares', () => {
+  const chess = new Chess();
+  const explored = new Set();
+  const r = resolveDarkMove(chess, 'b1', 'c3', undefined, explored, { knightRoute: 1 });
+  assert.equal(r.kind, 'moved');
+  assert.equal(r.knightRoute, 1);
+  const path = knightPathSquaresForRoute('b1', 'c3', 1);
+  assert.ok(path.includes('c1') && path.includes('c2'));
+  assert.ok(path.includes('c3'));
+});
+
+test('knight L-path geometry e4–f6', () => {
+  const p0 = knightPathSquaresForRoute('e4', 'f6', 0);
+  const p1 = knightPathSquaresForRoute('e4', 'f6', 1);
+  assert.ok(p0.includes('e5') && p0.includes('e6'));
+  assert.ok(p1.includes('f4') && p1.includes('f5'));
 });
 
 test('slider targets extend through fog past hidden blockers on the true board', () => {
