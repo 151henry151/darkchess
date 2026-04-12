@@ -11,7 +11,7 @@ test('pseudo-legal move that leaves king in check yields check_flash with attack
   assert.equal(r.kind, 'check_flash');
   assert.ok(Array.isArray(r.squares));
   assert.ok(r.squares.includes('f3'));
-  assert.equal(chess.turn(), 'b');
+  assert.equal(chess.turn(), 'w');
 });
 
 test('illegal piece motion with no pseudo-legal from→to does not check_flash', () => {
@@ -34,7 +34,7 @@ test('pinned rook: illegal lateral leaves check_flash on attacker', () => {
   const r = resolveDarkMove(chess, 'e2', 'd2', undefined, explored);
   assert.equal(r.kind, 'check_flash');
   assert.ok(r.squares.includes('e4'));
-  assert.equal(chess.turn(), 'b');
+  assert.equal(chess.turn(), 'w');
 });
 
 test('getDarkTargetSquares lists forward square when illegal only due to self-check', () => {

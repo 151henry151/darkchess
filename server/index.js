@@ -57,6 +57,9 @@ function getResultString(game, chess) {
   if (game.manualReason === 'time') {
     return game.manualResult === '1-0' ? '1-0 (Black lost on time)' : '0-1 (White lost on time)';
   }
+  if (game.manualReason === 'resign') {
+    return game.manualResult === '1-0' ? '1-0 (Black resigned)' : '0-1 (White resigned)';
+  }
   if (chess.isCheckmate()) {
     return chess.turn() === 'w' ? '0-1' : '1-0';
   }
@@ -123,7 +126,7 @@ function applyResolvedOutcome(game, moverColor, outcome) {
       if (moverColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
       else game.blackTimeMs += game.timeControl.incrementMs;
     }
-  } else if (outcome.kind === 'passed' || outcome.kind === 'check_flash') {
+  } else if (outcome.kind === 'passed') {
     recordPly(game, '--');
     if (game.timeControl) {
       if (moverColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
@@ -204,14 +207,18 @@ function runBotMove(game) {
     return;
   }
 
-  applyResolvedOutcome(game, botColor, outcome);
-
   if (outcome.kind === 'check_flash') {
+    if (game.timeControl) {
+      game.whiteTimeMs = prevW;
+      game.blackTimeMs = prevB;
+      game.clockLastAt = prevAt;
+    }
     emitGameState(game);
     emitCheckFlashToHuman(game, outcome.squares);
     return;
   }
 
+  applyResolvedOutcome(game, botColor, outcome);
   emitGameState(game);
 }
 
@@ -418,14 +425,35 @@ io.on('connection', (socket) => {
       return;
     }
 
-    applyResolvedOutcome(game, myColor, outcome);
-
     if (outcome.kind === 'check_flash') {
+      if (game.timeControl) {
+        game.whiteTimeMs = prevW;
+        game.blackTimeMs = prevB;
+        game.clockLastAt = prevAt;
+      }
       emitGameState(game);
       socket.emit('check-flash', { squares: outcome.squares });
       return;
     }
 
+    applyResolvedOutcome(game, myColor, outcome);
+    emitGameState(game);
+  });
+
+  socket.on('resign', () => {
+    const game = gamesBySocket.get(socket.id);
+    if (!game) {
+      socket.emit('error-msg', { message: 'No active game.' });
+      return;
+    }
+    if (isGameOver(game)) {
+      socket.emit('error-msg', { message: 'Game is over.' });
+      return;
+    }
+    const myColor = game.white === socket.id ? 'w' : 'b';
+    game.manualResult = myColor === 'w' ? '0-1' : '1-0';
+    game.manualReason = 'resign';
+    recordPly(game, '(resign)');
     emitGameState(game);
   });
 

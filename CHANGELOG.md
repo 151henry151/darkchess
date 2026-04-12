@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-04-11
+
+### Added
+
+- **Resign** — `resign` socket event and in-game button; set `manualResult` / `manualReason` and append `(resign)` to the game log
+
+### Changed
+
+- **Self-check attempt** — Do not pass the turn or consume clock increment when a pseudo-legal move would leave your king in check; flash attacker squares and leave the position unchanged so you can try another move
+
 ## [1.5.1] - 2026-04-11
 
 ### Changed

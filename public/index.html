@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dark Chess</title>
-    <link rel="stylesheet" href="style.css?v=1.5.0" />
+    <link rel="stylesheet" href="style.css?v=1.6.0" />
   </head>
   <body>
     <div id="app">
@@ -108,7 +108,10 @@
           <p id="replay-san" class="replay-san muted"></p>
         </div>
         <p id="move-error" class="error" hidden></p>
-        <button id="return-lobby" type="button" class="btn hidden">Return to lobby</button>
+        <div class="game-actions">
+          <button id="resign" type="button" class="btn danger hidden">Resign</button>
+          <button id="return-lobby" type="button" class="btn hidden">Return to lobby</button>
+        </div>
       </section>
 
       <div id="promotion-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promo-title">
@@ -126,6 +129,6 @@
     </div>
 
     <script src="socket.io/socket.io.js"></script>
-    <script type="module" src="app.js?v=1.5.0"></script>
+    <script type="module" src="app.js?v=1.6.0"></script>
   </body>
 </html>

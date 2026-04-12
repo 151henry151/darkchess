@@ -14,6 +14,7 @@ A **multiplayer web chess** game where each player’s view of the board is **pa
 - **Post-game review** — When the game ends, the fog lifts: use the replay controls to step through the full position history and see what happened off the visible paths.
 - **Full chess rules** — Check, checkmate, stalemate, castling, en passant, promotion, and draws (including insufficient material and threefold repetition where applicable), validated with [chess.js](https://github.com/jhlywa/chess.js).
 - **Post-game** — After the game ends, use **Return to lobby** to play again. If your opponent disconnects, you are notified and returned to the lobby.
+- **Resign** — End the game and concede during play.
 
 ## How visibility works
 
@@ -33,7 +34,7 @@ The server keeps the **true** position and, per player, a **persistent set of pa
 
 6. **Sliders** — If you aim a rook, bishop, or queen at a distant square and an enemy piece blocks the path, your move **captures that first piece** and stops there. If a **friendly** piece blocks, you waste the turn and **explore that blocking square** only.
 
-7. **Illegal move into check** — Destinations that would leave your king in check still **appear as normal highlights** (you cannot infer a hidden pin from missing dots). If you **attempt** such a move, it fails, you **lose the turn** without moving, **fog does not clear**, and enemy squares that would attack your king in that hypothetical position **flash red** a few times (same legality test as chess engines).
+7. **Illegal move into check** — Destinations that would leave your king in check still **appear as normal highlights** (you cannot infer a hidden pin from missing dots). If you **attempt** such a move, it fails **without passing the turn** or changing the clocks, **fog does not clear**, and enemy squares that would attack your king in that hypothetical position **flash red** a few times (same legality test as chess engines).
 
 Every square has a light **cell border** so the mesh stays visible in fog. After you select one of your pieces, the server sends **dark-chess targets** (legal moves, pseudo-legal “into check” squares, probes, and full rays for sliders); destinations are **highlighted**. The server still validates every attempt.
 

@@ -396,6 +396,7 @@ function connectSocket() {
     pendingChallengeFrom = null;
     reviewState = null;
     $('game-tc').textContent = timeControl ? `Time: ${timeControl}` : '';
+    $('resign')?.classList.remove('hidden');
     setView('game');
   });
 
@@ -417,6 +418,7 @@ function connectSocket() {
     $('game-status').textContent = status;
 
     $('return-lobby').classList.toggle('hidden', !state.isGameOver);
+    $('resign')?.classList.toggle('hidden', state.isGameOver);
 
     selectedSquare = null;
     legalTargets = null;
@@ -459,6 +461,7 @@ function connectSocket() {
     reviewState = null;
     stopClockLoop();
     $('replay-panel').classList.add('hidden');
+    $('resign')?.classList.add('hidden');
     setView('lobby');
     $('return-lobby').classList.add('hidden');
     socket.emit('join-lobby', { username: myUsername });
@@ -469,6 +472,7 @@ function connectSocket() {
     legalTargets = null;
     reviewState = null;
     stopClockLoop();
+    $('resign')?.classList.add('hidden');
     $('game-status').textContent = 'Opponent disconnected. Returning to lobby…';
     setTimeout(() => {
       setView('lobby');
@@ -519,6 +523,12 @@ document.querySelectorAll('.promo-buttons button').forEach((btn) => {
     if (!pendingPromotion || !piece) return;
     sendMove(pendingPromotion.from, pendingPromotion.to, piece);
   });
+});
+
+$('resign')?.addEventListener('click', () => {
+  if (!socket || !gameState || gameState.isGameOver) return;
+  if (!confirm('Resign this game? You will lose.')) return;
+  socket.emit('resign');
 });
 
 $('return-lobby').addEventListener('click', () => {

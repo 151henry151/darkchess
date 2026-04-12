@@ -318,6 +318,7 @@ function squaresPseudoIllegalDueToCheck(chess, from) {
  * @param {string | undefined} promotion
  * @param {Set<string>} exploredSet
  * @returns {{ kind: 'moved'; move: import('chess.js').Move } | { kind: 'passed' } | { kind: 'check_flash'; squares: string[] } | { kind: 'error'; message: string }}
+ * `check_flash` leaves position and side to move unchanged (illegal self-check attempt).
  */
 export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
   if (typeof from !== 'string' || typeof to !== 'string' || from.length !== 2 || to.length !== 2) {
@@ -361,7 +362,6 @@ export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
 
   const flash = checkFlashSquaresIfWouldBeInCheck(chess, from, to, promotion);
   if (flash && flash.length > 0) {
-    passTurnWasteMove(chess);
     return { kind: 'check_flash', squares: flash };
   }
 
