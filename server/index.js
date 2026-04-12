@@ -198,6 +198,7 @@ io.on('connection', (socket) => {
     }
 
     if (outcome.kind === 'check_flash') {
+      emitGameState(game);
       socket.emit('check-flash', { squares: outcome.squares });
       return;
     }

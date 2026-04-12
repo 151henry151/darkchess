@@ -29,9 +29,9 @@ The server keeps the **true** position. For each player it sends a **masked** vi
 
 6. **Sliders** — If you aim a rook, bishop, or queen at a distant square and an enemy piece blocks the path, your move **captures that first piece** and stops there. If a **friendly** piece blocks, you waste the turn and **explore that blocking square** only.
 
-7. **Illegal move into check** — If you try a move that is pseudo-legal but would leave your king in check (for example breaking a pin), the move is rejected **without** costing a turn or revealing fog; the server sends a **red flash** on the squares of enemy pieces that attack your king in that position (same detection chess engines use for legality).
+7. **Illegal move into check** — Destinations that would leave your king in check still **appear as normal highlights** (you cannot infer a hidden pin from missing dots). If you **attempt** such a move, it fails, you **lose the turn** without moving, **fog does not clear**, and enemy squares that would attack your king in that hypothetical position **flash red** a few times (same legality test as chess engines).
 
-Every square has a light **cell border** so the mesh stays visible in fog. After you select one of your pieces, the server sends **dark-chess targets** (legal moves plus probes and full rays for sliders); destinations are **highlighted**. The server still validates every attempt.
+Every square has a light **cell border** so the mesh stays visible in fog. After you select one of your pieces, the server sends **dark-chess targets** (legal moves, pseudo-legal “into check” squares, probes, and full rays for sliders); destinations are **highlighted**. The server still validates every attempt.
 
 ## Requirements
 

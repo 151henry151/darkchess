@@ -1,15 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { resolveDarkMove } from './darkMoves.js';
+import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
 
 test('pseudo-legal move that leaves king in check yields check_flash with attackers', () => {
   const chess = new Chess('8/8/8/8/8/5k2/8/4K3 w - - 0 1');
+  assert.equal(chess.turn(), 'w');
   const explored = new Set();
   const r = resolveDarkMove(chess, 'e1', 'e2', undefined, explored);
   assert.equal(r.kind, 'check_flash');
   assert.ok(Array.isArray(r.squares));
   assert.ok(r.squares.includes('f3'));
+  assert.equal(chess.turn(), 'b');
 });
 
 test('illegal piece motion with no pseudo-legal from→to does not check_flash', () => {
@@ -32,4 +34,12 @@ test('pinned rook: illegal lateral leaves check_flash on attacker', () => {
   const r = resolveDarkMove(chess, 'e2', 'd2', undefined, explored);
   assert.equal(r.kind, 'check_flash');
   assert.ok(r.squares.includes('e4'));
+  assert.equal(chess.turn(), 'b');
+});
+
+test('getDarkTargetSquares lists forward square when illegal only due to self-check', () => {
+  const chess = new Chess('8/8/8/8/6b1/8/4P3/3K3k w - - 0 1');
+  assert.deepEqual(chess.moves({ square: 'e2', verbose: true }), []);
+  const sqs = getDarkTargetSquares(chess, 'e2');
+  assert.ok(sqs.includes('e3'));
 });

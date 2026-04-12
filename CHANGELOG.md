@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-04-11
+
+### Changed
+
+- Include pseudo-legal squares that are illegal only due to self-check in dark-chess move highlights so hidden pins are not revealed by the UI
+- On attempting such a move, pass the turn with no piece movement, no fog reveal, and red flash on attacking squares; emit updated game state after check-flash
+
 ## [1.2.2] - 2026-04-11
 
 ### Changed

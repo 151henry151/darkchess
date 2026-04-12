@@ -285,6 +285,27 @@ function checkFlashSquaresIfWouldBeInCheck(chess, from, to, promotion) {
 }
 
 /**
+ * Destination squares that are pseudo-legal but illegal because the king would be in check
+ * (player must not infer this from missing highlights in dark chess).
+ * @param {import('chess.js').Chess} chess
+ * @param {string} from
+ * @returns {string[]}
+ */
+function squaresPseudoIllegalDueToCheck(chess, from) {
+  const us = chess.turn();
+  const pseudo = chess._moves({ legal: false, square: from });
+  const out = new Set();
+  for (let i = 0; i < pseudo.length; i++) {
+    const copy = new Chess(chess.fen());
+    copy._makeMove(pseudo[i]);
+    if (copy._isKingAttacked(us)) {
+      out.add(internalSquareToAlgebraic(pseudo[i].to));
+    }
+  }
+  return [...out];
+}
+
+/**
  * @param {import('chess.js').Chess} chess
  * @param {string} from
  * @param {string} to
@@ -334,6 +355,7 @@ export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
 
   const flash = checkFlashSquaresIfWouldBeInCheck(chess, from, to, promotion);
   if (flash && flash.length > 0) {
+    passTurnWasteMove(chess);
     return { kind: 'check_flash', squares: flash };
   }
 
@@ -352,6 +374,10 @@ export function getDarkTargetSquares(chess, from) {
   const out = new Set();
   for (const m of chess.moves({ square: from, verbose: true })) {
     out.add(m.to);
+  }
+
+  for (const sq of squaresPseudoIllegalDueToCheck(chess, from)) {
+    out.add(sq);
   }
 
   const turn = piece.color;
