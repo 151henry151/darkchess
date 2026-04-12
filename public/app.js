@@ -402,7 +402,8 @@ function connectSocket() {
   socket.on('game-state', (state) => {
     gameState = state;
     const role = state.color === 'w' ? 'White' : 'Black';
-    $('game-role').textContent = `You are ${role}.`;
+    const vs = state.vsBot ? ' (vs computer)' : '';
+    $('game-role').textContent = `You are ${role}.${vs}`;
     $('game-tc').textContent = state.timeControl?.label ? `Time: ${state.timeControl.label}` : '';
 
     let status = '';
@@ -475,6 +476,18 @@ function connectSocket() {
     }, 2000);
   });
 }
+
+$('play-bot')?.addEventListener('click', () => {
+  if (!socket) connectSocket();
+  if (!socket) return;
+  const tc = $('time-control')?.value || '10+0';
+  const pick = $('bot-color')?.value || 'random';
+  let color;
+  if (pick === 'white') color = 'white';
+  else if (pick === 'black') color = 'black';
+  else color = undefined;
+  socket.emit('play-bot', { timeControl: tc, color });
+});
 
 $('enter-lobby').addEventListener('click', () => {
   const name = $('username-input').value.trim();

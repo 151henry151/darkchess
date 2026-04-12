@@ -6,6 +6,7 @@ A **multiplayer web chess** game where each player’s view of the board is **pa
 
 - **Fog-of-war board** — You always see your pieces and squares your own moves have crossed. Opponent moves do not reveal the board for you. Enemy pieces appear only on squares you can see (including the square when they capture your piece).
 - **Lobby** — Choose a short username and see who else is online.
+- **Vs computer** — Play a bot that uses the same fog-of-war visibility rules as a human (heuristic one-ply move choice; legality uses the full position on the server).
 - **Challenges** — Invite any other lobby member to a game; the other player accepts or declines.
 - **Random colors** — White and black are assigned at random when a match starts.
 - **Time controls** — When you challenge someone, pick a standard `minutes+increment` control (e.g. `10+0`, `3+2`). Clocks run on the server: your remaining time ticks while it is your turn; each completed move adds the increment to your clock; running out of time loses the game.

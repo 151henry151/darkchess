@@ -1,11 +1,11 @@
 {
   "name": "darkchess",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test server/darkMoves.test.mjs server/game.test.mjs server/timeControl.test.mjs && node -e \"import('./server/dark.js').then(()=>console.log('ok'))\""
+    "test": "node --test server/darkMoves.test.mjs server/game.test.mjs server/timeControl.test.mjs server/darkBot.test.mjs && node -e \"import('./server/dark.js').then(()=>console.log('ok'))\""
   },
   "keywords": [],
   "author": "",

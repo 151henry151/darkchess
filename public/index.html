@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dark Chess</title>
-    <link rel="stylesheet" href="style.css?v=1.4.0" />
+    <link rel="stylesheet" href="style.css?v=1.5.0" />
   </head>
   <body>
     <div id="app">
@@ -41,6 +41,17 @@
             <option value="30+0">30+0</option>
           </select>
         </label>
+        <label class="field">
+          <span>Vs computer — your color</span>
+          <select id="bot-color" class="time-control-select" title="Your pieces">
+            <option value="random" selected>Random</option>
+            <option value="white">White</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
+        <p class="lobby-bot-row">
+          <button id="play-bot" type="button" class="btn">Play vs computer</button>
+        </p>
         <ul id="lobby-list" class="lobby-list"></ul>
         <p id="lobby-empty" class="muted">No one else here yet — open another tab or share the link.</p>
       </section>
@@ -115,6 +126,6 @@
     </div>
 
     <script src="socket.io/socket.io.js"></script>
-    <script type="module" src="app.js?v=1.4.0"></script>
+    <script type="module" src="app.js?v=1.5.0"></script>
   </body>
 </html>

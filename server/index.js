@@ -12,8 +12,12 @@ import {
 } from './dark.js';
 import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
 import { parseTimeControl, DEFAULT_TIME_CONTROL } from './timeControl.js';
+import { chooseBotMove } from './darkBot.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+/** Sentinel: bot is not a real socket */
+const BOT_ID = '__bot__';
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: true } });
@@ -105,15 +109,110 @@ function gamePayloadForSocket(game, socketId) {
     blackTimeMs: game.blackTimeMs,
     clockLastAt: game.clockLastAt,
     replay: over ? buildReplayPayload(game) : null,
+    vsBot: !!game.vsBot,
   };
   return payload;
 }
 
+/** @param {object} game @param {'w' | 'b'} moverColor */
+function applyResolvedOutcome(game, moverColor, outcome) {
+  if (outcome.kind === 'moved') {
+    addPathSquaresForMove(game.pathVis[outcome.move.color], outcome.move);
+    recordPly(game, outcome.move.san);
+    if (game.timeControl) {
+      if (moverColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
+      else game.blackTimeMs += game.timeControl.incrementMs;
+    }
+  } else if (outcome.kind === 'passed' || outcome.kind === 'check_flash') {
+    recordPly(game, '--');
+    if (game.timeControl) {
+      if (moverColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
+      else game.blackTimeMs += game.timeControl.incrementMs;
+    }
+  }
+}
+
+function emitCheckFlashToHuman(game, squares) {
+  if (!game.vsBot) return;
+  const sock = io.sockets.sockets.get(game.humanSocket);
+  if (sock) sock.emit('check-flash', { squares });
+}
+
 function emitGameState(game) {
-  const w = io.sockets.sockets.get(game.white);
-  const b = io.sockets.sockets.get(game.black);
-  if (w) w.emit('game-state', gamePayloadForSocket(game, game.white));
-  if (b) b.emit('game-state', gamePayloadForSocket(game, game.black));
+  if (game.vsBot) {
+    const sock = io.sockets.sockets.get(game.humanSocket);
+    if (sock) sock.emit('game-state', gamePayloadForSocket(game, game.humanSocket));
+  } else {
+    const w = io.sockets.sockets.get(game.white);
+    const b = io.sockets.sockets.get(game.black);
+    if (w) w.emit('game-state', gamePayloadForSocket(game, game.white));
+    if (b) b.emit('game-state', gamePayloadForSocket(game, game.black));
+  }
+  if (game.vsBot && !isGameOver(game) && game.chess.turn() === game.botColor) {
+    setImmediate(() => runBotMove(game));
+  }
+}
+
+function runBotMove(game) {
+  if (!game.vsBot || isGameOver(game)) return;
+  const chess = game.chess;
+  if (chess.turn() !== game.botColor) return;
+
+  const botColor = game.botColor;
+  const explored = game.explored[botColor];
+  const prevW = game.whiteTimeMs;
+  const prevB = game.blackTimeMs;
+  const prevAt = game.clockLastAt;
+  const now = Date.now();
+
+  if (game.timeControl) {
+    const elapsed = Math.max(0, now - game.clockLastAt);
+    if (botColor === 'w') game.whiteTimeMs -= elapsed;
+    else game.blackTimeMs -= elapsed;
+    game.clockLastAt = now;
+    if (game.whiteTimeMs <= 0) {
+      game.manualResult = '0-1';
+      game.manualReason = 'time';
+      recordPly(game, '(time)');
+      emitGameState(game);
+      return;
+    }
+    if (game.blackTimeMs <= 0) {
+      game.manualResult = '1-0';
+      game.manualReason = 'time';
+      recordPly(game, '(time)');
+      emitGameState(game);
+      return;
+    }
+  }
+
+  const choice = chooseBotMove(game);
+  if (!choice) {
+    emitGameState(game);
+    return;
+  }
+
+  const outcome = resolveDarkMove(game.chess, choice.from, choice.to, choice.promotion, explored);
+
+  if (outcome.kind === 'error') {
+    if (game.timeControl) {
+      game.whiteTimeMs = prevW;
+      game.blackTimeMs = prevB;
+      game.clockLastAt = prevAt;
+    }
+    emitGameState(game);
+    return;
+  }
+
+  applyResolvedOutcome(game, botColor, outcome);
+
+  if (outcome.kind === 'check_flash') {
+    emitGameState(game);
+    emitCheckFlashToHuman(game, outcome.squares);
+    return;
+  }
+
+  emitGameState(game);
 }
 
 function recordPly(game, sanLabel) {
@@ -216,11 +315,19 @@ io.on('connection', (socket) => {
       return;
     }
     const { white, black, gameId } = game;
-    gamesBySocket.delete(white);
-    gamesBySocket.delete(black);
+    if (game.vsBot) {
+      gamesBySocket.delete(game.humanSocket);
+    } else {
+      gamesBySocket.delete(white);
+      gamesBySocket.delete(black);
+    }
     games.delete(gameId);
-    io.to(white).emit('returned-to-lobby');
-    io.to(black).emit('returned-to-lobby');
+    if (game.vsBot) {
+      io.to(game.humanSocket).emit('returned-to-lobby');
+    } else {
+      io.to(white).emit('returned-to-lobby');
+      io.to(black).emit('returned-to-lobby');
+    }
   });
 
   socket.on('decline-challenge', ({ fromSocketId }) => {
@@ -305,20 +412,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (outcome.kind === 'moved') {
-      addPathSquaresForMove(game.pathVis[outcome.move.color], outcome.move);
-      recordPly(game, outcome.move.san);
-      if (game.timeControl) {
-        if (myColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
-        else game.blackTimeMs += game.timeControl.incrementMs;
-      }
-    } else if (outcome.kind === 'passed' || outcome.kind === 'check_flash') {
-      recordPly(game, '--');
-      if (game.timeControl) {
-        if (myColor === 'w') game.whiteTimeMs += game.timeControl.incrementMs;
-        else game.blackTimeMs += game.timeControl.incrementMs;
-      }
-    }
+    applyResolvedOutcome(game, myColor, outcome);
 
     if (outcome.kind === 'check_flash') {
       emitGameState(game);
@@ -329,17 +423,77 @@ io.on('connection', (socket) => {
     emitGameState(game);
   });
 
+  socket.on('play-bot', ({ timeControl: tcRaw, color }) => {
+    const me = lobby.get(socket.id);
+    if (!me) {
+      socket.emit('error-msg', { message: 'Join the lobby first.' });
+      return;
+    }
+    if (gamesBySocket.has(socket.id)) {
+      socket.emit('error-msg', { message: 'You are already in a game.' });
+      return;
+    }
+
+    const tc = parseTimeControl(tcRaw) ?? DEFAULT_TIME_CONTROL;
+    let humanIsWhite;
+    if (color === 'white') humanIsWhite = true;
+    else if (color === 'black') humanIsWhite = false;
+    else humanIsWhite = Math.random() < 0.5;
+
+    const white = humanIsWhite ? socket.id : BOT_ID;
+    const black = humanIsWhite ? BOT_ID : socket.id;
+    const gameId = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const chess = new Chess();
+    const now = Date.now();
+    const game = {
+      chess,
+      white,
+      black,
+      gameId,
+      explored: { w: new Set(), b: new Set() },
+      pathVis: { w: new Set(), b: new Set() },
+      timeControl: tc,
+      whiteTimeMs: tc.initialMs,
+      blackTimeMs: tc.initialMs,
+      clockLastAt: now,
+      fenLog: [chess.fen()],
+      sanLog: [],
+      manualResult: null,
+      manualReason: null,
+      vsBot: true,
+      humanSocket: socket.id,
+      botColor: humanIsWhite ? 'b' : 'w',
+    };
+
+    leaveLobby(socket.id);
+    games.set(gameId, game);
+    gamesBySocket.set(socket.id, game);
+
+    socket.emit('game-start', {
+      gameId,
+      color: humanIsWhite ? 'w' : 'b',
+      timeControl: tc.label,
+      vsBot: true,
+    });
+    emitGameState(game);
+  });
+
   socket.on('disconnect', () => {
     leaveLobby(socket.id);
     pendingChallenges.delete(socket.id);
     clearPendingForChallenger(socket.id);
     const game = gamesBySocket.get(socket.id);
     if (game) {
-      const opp = game.white === socket.id ? game.black : game.white;
-      gamesBySocket.delete(game.white);
-      gamesBySocket.delete(game.black);
-      games.delete(game.gameId);
-      io.to(opp).emit('opponent-left', {});
+      if (game.vsBot) {
+        gamesBySocket.delete(game.humanSocket);
+        games.delete(game.gameId);
+      } else {
+        const opp = game.white === socket.id ? game.black : game.white;
+        gamesBySocket.delete(game.white);
+        gamesBySocket.delete(game.black);
+        games.delete(game.gameId);
+        io.to(opp).emit('opponent-left', {});
+      }
     }
   });
 });

@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-04-11
+
+### Added
+
+- **Play vs computer** — Lobby action `play-bot` with selected time control and optional color (random / white / black); server runs a partial-information bot (`server/darkBot.js`) that evaluates only visible enemy material while resolving moves on the true position
+- Emit game state only to the human socket in bot games; trigger bot plies after `game-state` when it is the bot’s turn
+
 ## [1.4.0] - 2026-04-11
 
 ### Added
