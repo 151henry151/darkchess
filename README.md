@@ -36,7 +36,7 @@ The server keeps the **true** position and, per player, a **persistent set of pa
 
 5. **Probes (wasted turns)** — If you try to push a pawn into a blocked square, or make a diagonal “capture” onto an empty square (that isn’t en passant), you **lose the turn** without moving, but that **destination square stays explored** for you for the rest of the game.
 
-6. **Sliders** — If you aim a rook, bishop, or queen at a distant square and an enemy piece blocks the path, your move **captures that first piece** and stops there. If a **friendly** piece blocks, you waste the turn and **explore that blocking square** only.
+6. **Sliders** — If you aim a rook, bishop, or queen at a distant square and an enemy piece blocks the path, your move **captures that first piece** and stops there.
 
 7. **Illegal move into check** — Destinations that would leave your king in check still **appear as normal highlights** (you cannot infer a hidden pin from missing dots). If you **attempt** such a move, it fails **without passing the turn** or changing the clocks, **fog does not clear**, and enemy squares that would attack your king in that hypothetical position **flash red** a few times (same legality test as chess engines).
 
