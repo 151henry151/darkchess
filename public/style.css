@@ -8,8 +8,9 @@
   --danger: #f87171;
   --light-square: #c9d1dc;
   --dark-square: #5c6b82;
-  --hidden: #1a1f2e;
-  --hidden-pattern: #252b3a;
+  /* Nearly black; tiny contrast so the board mesh reads as a faint checkerboard */
+  --fog-light: #14151a;
+  --fog-dark: #0a0b0e;
   --selected: rgba(110, 231, 183, 0.45);
   --check: rgba(248, 113, 113, 0.35);
   font-family: 'Segoe UI', system-ui, sans-serif;
@@ -224,8 +225,7 @@ input[type='text'] {
   border: 1px solid rgba(0, 0, 0, 0.42);
 }
 
-/* Visible squares only — avoid `background` shorthand on fog or it hides the mesh */
-/* Use .fog — not .hidden — global `.hidden { display:none }` would kill fog squares */
+/* Visible squares only — use .fog — not .hidden — global `.hidden { display:none }` would kill fog squares */
 .square.light:not(.fog) {
   background-color: var(--light-square);
   color: #111;
@@ -236,17 +236,18 @@ input[type='text'] {
   color: #111;
 }
 
+/* Fog: very dark checkerboard; white borders keep the grid visible */
 .square.fog {
   cursor: default;
   border-color: rgba(255, 255, 255, 0.7);
 }
 
 .square.fog.light {
-  background-color: rgba(92, 102, 118, 0.72);
+  background-color: var(--fog-light);
 }
 
 .square.fog.dark {
-  background-color: rgba(48, 56, 70, 0.82);
+  background-color: var(--fog-dark);
 }
 
 .square.selectable {
