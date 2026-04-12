@@ -107,6 +107,10 @@ This is a **state-in-memory** app: lobbies and games live in the Node process. F
 - Set `PORT` to the value your host expects.
 - Prefer **HTTPS** in production; configure your host or reverse proxy accordingly. Socket.IO will use the same host as the page if the client is served from the app.
 
+### Reverse proxy at a subpath (e.g. `https://hromp.com/darkchess/`)
+
+From **v1.3.1**, static assets use **relative** URLs and the Socket.IO client uses **`path: '/darkchess/socket.io'`** when the page is under **`/darkchess`**. Proxy **`/darkchess/`** to the Node server (same **`PORT`**); Nginx should forward **`/darkchess/socket.io/`** to the app’s **`/socket.io/`** (see **`my-webserver-setup`**: `nginx/conf.d/00-hromp.com.conf`, unit file **`scripts/darkchess.service`**).
+
 ## License
 
 ISC (see `package.json`).

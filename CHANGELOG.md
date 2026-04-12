@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-04-11
+
+### Changed
+
+- Use **relative** asset URLs in `index.html` so the app can be served behind a reverse proxy at a subpath (e.g. **`/darkchess/`**)
+- When the page URL path starts with **`/darkchess`**, set Socket.IO client **`path`** to **`/darkchess/socket.io`** (`app.js`)
+
 ## [1.3.0] - 2026-04-11
 
 ### Changed

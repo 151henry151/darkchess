@@ -230,7 +230,11 @@ function connectSocket() {
     showError('gate-error', 'Could not load real-time connection. Hard-refresh or check the console.');
     return;
   }
-  socket = ioFn({ transports: ['websocket', 'polling'] });
+  const socketPath =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/darkchess')
+      ? '/darkchess/socket.io'
+      : '/socket.io';
+  socket = ioFn({ path: socketPath, transports: ['websocket', 'polling'] });
 
   socket.on('joined', ({ username }) => {
     myUsername = username;
