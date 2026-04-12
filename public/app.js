@@ -5,6 +5,8 @@ let myUsername = '';
 let pendingChallengeFrom = null;
 let gameState = null;
 let selectedSquare = null;
+/** @type {Set<string> | null} destination squares from server; null = none / stale */
+let legalTargets = null;
 let pendingPromotion = null;
 
 const PIECES = {
@@ -33,16 +35,20 @@ function squareColor(sq) {
   return (f + r) % 2 === 0 ? 'light' : 'dark';
 }
 
-function orderedSquares(forBlack) {
+/**
+ * Build rows top → bottom: opponent’s side first, your side last (closest to you).
+ */
+function forEachRankRow(viewerIsBlack, fn) {
   const files = 'abcdefgh';
-  const ranks = forBlack ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const out = [];
-  for (const r of ranks) {
-    for (let fi = 0; fi < 8; fi++) {
-      out.push(forBlack ? files[7 - fi] + r : files[fi] + r);
+  if (!viewerIsBlack) {
+    for (let rank = 8; rank >= 1; rank--) {
+      fn(rank, (fi) => files[fi] + rank);
+    }
+  } else {
+    for (let rank = 1; rank <= 8; rank++) {
+      fn(rank, (fi) => files[7 - fi] + rank);
     }
   }
-  return out;
 }
 
 function renderBoard() {
@@ -51,33 +57,37 @@ function renderBoard() {
 
   if (!gameState) return;
 
-  const forBlack = gameState.color === 'b';
-  const squares = orderedSquares(forBlack);
+  const viewerIsBlack = gameState.color === 'b';
   const board = gameState.board;
   const myColor = gameState.color;
   const turn = gameState.turn;
   const inCheck = gameState.inCheck;
   const over = gameState.isGameOver;
 
-  for (const sq of squares) {
-    const cell = board[sq];
+  const makeSquare = (sq, cell) => {
     const div = document.createElement('div');
     div.className = 'square';
     div.dataset.square = sq;
 
     if (!cell) {
-      div.classList.add(squareColor(sq), 'hidden');
-      div.textContent = '';
-      div.title = 'Hidden';
-      boardEl.appendChild(div);
-      continue;
+      cell = { cell: 'hidden' };
     }
 
+    const isLegalDest = legalTargets && legalTargets.has(sq);
+
     if (cell.cell === 'hidden') {
-      div.classList.add('hidden');
-      div.title = 'Hidden';
-      boardEl.appendChild(div);
-      continue;
+      div.classList.add('fog', squareColor(sq));
+      div.textContent = '';
+      div.title = 'Fog — unknown';
+      if (isLegalDest) {
+        div.classList.add('legal-target');
+        div.title = 'Legal move';
+      }
+      if (selectedSquare === sq) {
+        div.classList.add('selected');
+      }
+      div.addEventListener('click', () => onSquareClick(sq, cell));
+      return div;
     }
 
     div.classList.add(squareColor(sq));
@@ -94,16 +104,15 @@ function renderBoard() {
         div.classList.add('selectable');
         div.title = 'Your piece — click to move';
       }
+      if (isLegalDest) {
+        div.classList.add('legal-target');
+        div.title = color !== myColor ? 'Capture' : 'Legal move';
+      }
     } else {
       div.textContent = '';
-      const canMoveHere =
-        selectedSquare &&
-        turn === myColor &&
-        !over &&
-        (cell.cell === 'empty' || (cell.cell === 'piece' && cell.piece.color !== myColor));
-      if (canMoveHere) {
-        div.classList.add('selectable');
-        div.title = 'Move here';
+      if (isLegalDest) {
+        div.classList.add('legal-target');
+        div.title = 'Legal move';
       }
     }
 
@@ -112,8 +121,19 @@ function renderBoard() {
     }
 
     div.addEventListener('click', () => onSquareClick(sq, cell));
-    boardEl.appendChild(div);
-  }
+    return div;
+  };
+
+  forEachRankRow(viewerIsBlack, (_rank, sqAt) => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'board-row';
+    for (let fi = 0; fi < 8; fi++) {
+      const sq = sqAt(fi);
+      const cell = board[sq];
+      rowEl.appendChild(makeSquare(sq, cell));
+    }
+    boardEl.appendChild(rowEl);
+  });
 }
 
 function onSquareClick(sq, cell) {
@@ -123,10 +143,14 @@ function onSquareClick(sq, cell) {
   const myColor = gameState.color;
   if (gameState.turn !== myColor) return;
 
-  if (cell.cell === 'hidden') return;
+  if (cell.cell === 'hidden' && !selectedSquare) {
+    return;
+  }
 
   if (cell.cell === 'piece' && cell.piece.color === myColor) {
     selectedSquare = sq;
+    legalTargets = null;
+    if (socket) socket.emit('request-legal-moves', { from: sq });
     renderBoard();
     return;
   }
@@ -137,12 +161,13 @@ function onSquareClick(sq, cell) {
   const piece = gameState.board[from];
   if (!piece || piece.cell !== 'piece' || piece.piece.color !== myColor) {
     selectedSquare = null;
+    legalTargets = null;
     renderBoard();
     return;
   }
 
-  const destCell = gameState.board[sq];
-  if (!destCell || destCell.cell === 'hidden') {
+  if (legalTargets != null && legalTargets.size > 0 && !legalTargets.has(sq)) {
+    showError('move-error', 'That square is not a legal move.');
     return;
   }
 
@@ -159,8 +184,10 @@ function onSquareClick(sq, cell) {
 }
 
 function sendMove(from, to, promotion) {
+  if (!socket) return;
   socket.emit('move', { from, to, promotion });
   selectedSquare = null;
+  legalTargets = null;
   pendingPromotion = null;
   $('promotion-modal').classList.add('hidden');
 }
@@ -197,7 +224,13 @@ function setView(view) {
 }
 
 function connectSocket() {
-  socket = io({ transports: ['websocket', 'polling'] });
+  const ioFn = globalThis.io;
+  if (typeof ioFn !== 'function') {
+    console.error('Dark Chess: global io() not found. Is /socket.io/socket.io.js loading before app.js?');
+    showError('gate-error', 'Could not load real-time connection. Hard-refresh or check the console.');
+    return;
+  }
+  socket = ioFn({ transports: ['websocket', 'polling'] });
 
   socket.on('joined', ({ username }) => {
     myUsername = username;
@@ -249,11 +282,30 @@ function connectSocket() {
     $('return-lobby').classList.toggle('hidden', !state.isGameOver);
 
     selectedSquare = null;
+    legalTargets = null;
     renderBoard();
+  });
+
+  socket.on('legal-moves', ({ from, squares }) => {
+    if (from !== selectedSquare) return;
+    legalTargets = new Set(Array.isArray(squares) ? squares : []);
+    renderBoard();
+  });
+
+  socket.on('check-flash', ({ squares }) => {
+    const list = Array.isArray(squares) ? squares : [];
+    for (const sq of list) {
+      const el = document.querySelector(`[data-square="${sq}"]`);
+      if (el) {
+        el.classList.add('check-flash');
+        setTimeout(() => el.classList.remove('check-flash'), 1200);
+      }
+    }
   });
 
   socket.on('returned-to-lobby', () => {
     gameState = null;
+    legalTargets = null;
     setView('lobby');
     $('return-lobby').classList.add('hidden');
     socket.emit('join-lobby', { username: myUsername });
@@ -261,6 +313,7 @@ function connectSocket() {
 
   socket.on('opponent-left', () => {
     gameState = null;
+    legalTargets = null;
     $('game-status').textContent = 'Opponent disconnected. Returning to lobby…';
     setTimeout(() => {
       setView('lobby');
@@ -276,6 +329,7 @@ $('enter-lobby').addEventListener('click', () => {
     return;
   }
   if (!socket) connectSocket();
+  if (!socket) return;
   socket.emit('join-lobby', { username: name });
 });
 

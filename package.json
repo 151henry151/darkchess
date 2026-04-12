@@ -1,11 +1,11 @@
 {
   "name": "darkchess",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node -e \"import('./server/dark.js').then(()=>console.log('ok'))\""
+    "test": "node --test server/darkMoves.test.mjs && node -e \"import('./server/dark.js').then(()=>console.log('ok'))\""
   },
   "keywords": [],
   "author": "",

@@ -5,6 +5,88 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-04-11
+
+### Changed
+
+- Detect illegal moves into check using pseudo-legal generation and king attack tests (chess.js); flash all squares of enemy pieces that attack the king instead of a single geometric “pinner” guess
+
+## [1.1.0] - 2026-04-11
+
+### Added
+
+- Add dark-chess move resolution: wasted turns that explore a square, rook/bishop/queen long-range capture on first hit, and pin hint flash for illegal moves into check
+- Track per-player explored squares from probes and merge into fog visibility
+- Emit `check-flash` to the client when a pin hint applies
+
+### Changed
+
+- Extend `request-legal-moves` targets for pawn probes and full slider rays
+
+## [1.0.9] - 2026-04-11
+
+### Fixed
+
+- Restore `chess.board()` in `getMaskedBoardPayload` after visibility refactor
+
+## [1.0.8] - 2026-04-11
+
+### Changed
+
+- Compute fog visibility from each viewer’s own move paths only; stop lighting squares from the opponent’s moves
+- Reveal the capture square when the opponent captures one of your pieces
+
+## [1.0.7] - 2026-04-11
+
+### Fixed
+
+- Rename fog square class from `hidden` to `fog` so it is not affected by the global `.hidden { display: none }` rule used for lobby UI
+
+## [1.0.6] - 2026-04-11
+
+### Fixed
+
+- Stop blocking moves while `legal-moves` is still loading; only reject destinations when that list is present and non-empty
+- Echo requested square in all `legal-moves` replies so the client can match highlights
+- Load Socket.IO via `globalThis.io` and surface a clear error if the client script is missing
+- Draw square borders with `border` for a visible grid; add cache-busting query on `style.css` and `app.js`
+
+## [1.0.5] - 2026-04-11
+
+### Added
+
+- Add `request-legal-moves` / `legal-moves` Socket.IO flow so the server returns chess.js legal destinations for a selected square
+
+### Changed
+
+- Highlight all legal destination squares (visible, fog, and captures) after selecting a piece
+- Style fog cells with `:not(.hidden)` board colors so mesh and borders stay visible; add per-cell inset borders on the whole board
+
+## [1.0.4] - 2026-04-11
+
+### Changed
+
+- Style fog squares with a light grid and alternating tint so the board mesh stays visible
+- Allow selecting a destination on fog squares when a piece is selected; send moves to the server for validation
+
+## [1.0.3] - 2026-04-11
+
+### Changed
+
+- Render the board as eight rank rows in a column so your pieces stay on the bottom (closest to you) for both colors
+
+## [1.0.2] - 2026-04-11
+
+### Changed
+
+- Change default HTTP listen port from 3000 to 3333
+
+## [1.0.1] - 2026-04-11
+
+### Added
+
+- Add detailed README with setup, architecture, visibility rules, and deployment notes
+
 ## [1.0.0] - 2026-04-11
 
 ### Added

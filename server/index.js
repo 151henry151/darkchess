@@ -5,6 +5,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { Chess } from 'chess.js';
 import { getMaskedBoardPayload } from './dark.js';
+import { resolveDarkMove, getDarkTargetSquares } from './darkMoves.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -37,7 +38,8 @@ function leaveLobby(socketId) {
 
 function gamePayloadForSocket(game, socketId) {
   const color = game.white === socketId ? 'w' : 'b';
-  const board = getMaskedBoardPayload(game.chess, color);
+  const explored = color === 'w' ? game.explored.w : game.explored.b;
+  const board = getMaskedBoardPayload(game.chess, color, explored);
   const chess = game.chess;
   return {
     gameId: game.gameId,
@@ -112,7 +114,13 @@ io.on('connection', (socket) => {
     const black = white === fromSocketId ? socket.id : fromSocketId;
     const gameId = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const chess = new Chess();
-    const game = { chess, white, black, gameId };
+    const game = {
+      chess,
+      white,
+      black,
+      gameId,
+      explored: { w: new Set(), b: new Set() },
+    };
 
     leaveLobby(socket.id);
     leaveLobby(fromSocketId);
@@ -148,6 +156,26 @@ io.on('connection', (socket) => {
     io.to(fromSocketId).emit('challenge-declined', {});
   });
 
+  socket.on('request-legal-moves', ({ from }) => {
+    const replyFrom = typeof from === 'string' ? from : null;
+    const game = gamesBySocket.get(socket.id);
+    if (!replyFrom || replyFrom.length !== 2) {
+      socket.emit('legal-moves', { from: replyFrom, squares: [] });
+      return;
+    }
+    if (!game || game.chess.isGameOver()) {
+      socket.emit('legal-moves', { from: replyFrom, squares: [] });
+      return;
+    }
+    const myColor = game.white === socket.id ? 'w' : 'b';
+    if (game.chess.turn() !== myColor) {
+      socket.emit('legal-moves', { from: replyFrom, squares: [] });
+      return;
+    }
+    const squares = getDarkTargetSquares(game.chess, replyFrom);
+    socket.emit('legal-moves', { from: replyFrom, squares });
+  });
+
   socket.on('move', ({ from, to, promotion }) => {
     const game = gamesBySocket.get(socket.id);
     if (!game) {
@@ -161,21 +189,16 @@ io.on('connection', (socket) => {
       return;
     }
 
-    const moveObj = { from, to };
-    if (promotion && typeof promotion === 'string') {
-      moveObj.promotion = promotion[0].toLowerCase();
-    }
+    const explored = myColor === 'w' ? game.explored.w : game.explored.b;
+    const outcome = resolveDarkMove(game.chess, from, to, promotion, explored);
 
-    let result;
-    try {
-      result = game.chess.move(moveObj);
-    } catch {
-      socket.emit('error-msg', { message: 'Illegal move.' });
+    if (outcome.kind === 'error') {
+      socket.emit('error-msg', { message: outcome.message });
       return;
     }
 
-    if (!result) {
-      socket.emit('error-msg', { message: 'Illegal move.' });
+    if (outcome.kind === 'check_flash') {
+      socket.emit('check-flash', { squares: outcome.squares });
       return;
     }
 
@@ -195,7 +218,7 @@ io.on('connection', (socket) => {
   });
 });
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 3333;
 server.listen(PORT, () => {
   console.log(`Dark chess listening on http://localhost:${PORT}`);
 });

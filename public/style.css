@@ -60,7 +60,15 @@ body {
   font-size: 1.15rem;
 }
 
-.hidden {
+/* Section toggles only — never use class `hidden` on chess cells (those use .fog) */
+#gate.hidden,
+#lobby-section.hidden,
+#game-section.hidden,
+#challenge-banner.hidden,
+#return-lobby.hidden,
+#promotion-modal.hidden,
+#gate-error[hidden],
+#move-error[hidden] {
   display: none !important;
 }
 
@@ -180,9 +188,8 @@ input[type='text'] {
 }
 
 .board {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 3.25rem));
-  grid-template-rows: repeat(8, minmax(0, 3.25rem));
+  display: flex;
+  flex-direction: column;
   width: min(100%, 26rem);
   aspect-ratio: 1;
   border-radius: 4px;
@@ -190,10 +197,16 @@ input[type='text'] {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 
+/* One chess rank per row: top = far side, bottom = your side */
+.board-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  flex: 1 1 0;
+  min-height: 0;
+}
+
 @media (max-width: 400px) {
   .board {
-    grid-template-columns: repeat(8, 1fr);
-    grid-template-rows: repeat(8, 1fr);
     width: 100%;
   }
 }
@@ -207,31 +220,60 @@ input[type='text'] {
   cursor: default;
   user-select: none;
   position: relative;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.42);
 }
 
-.square.light {
-  background: var(--light-square);
+/* Visible squares only — avoid `background` shorthand on fog or it hides the mesh */
+/* Use .fog — not .hidden — global `.hidden { display:none }` would kill fog squares */
+.square.light:not(.fog) {
+  background-color: var(--light-square);
   color: #111;
 }
 
-.square.dark {
-  background: var(--dark-square);
+.square.dark:not(.fog) {
+  background-color: var(--dark-square);
   color: #111;
 }
 
-.square.hidden {
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--hidden),
-    var(--hidden) 6px,
-    var(--hidden-pattern) 6px,
-    var(--hidden-pattern) 12px
-  );
-  cursor: not-allowed;
+.square.fog {
+  cursor: default;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.square.fog.light {
+  background-color: rgba(92, 102, 118, 0.72);
+}
+
+.square.fog.dark {
+  background-color: rgba(48, 56, 70, 0.82);
 }
 
 .square.selectable {
   cursor: pointer;
+}
+
+/* Server-validated destinations (including fog) */
+.square.legal-target {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 3px rgba(110, 231, 183, 0.85);
+}
+
+.square.fog.legal-target {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 0 0 3px rgba(110, 231, 183, 0.9);
+}
+
+/* Dot on empty or fog destinations (squares with a visible piece use the ring only) */
+.square.legal-target.fog::after,
+.square.legal-target:not(.fog):empty::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  width: min(30%, 1rem);
+  height: min(30%, 1rem);
+  border-radius: 50%;
+  background: rgba(110, 231, 183, 0.65);
+  pointer-events: none;
 }
 
 .square.selected::after {
@@ -249,6 +291,25 @@ input[type='text'] {
   inset: 0;
   background: var(--check);
   pointer-events: none;
+}
+
+@keyframes check-flash-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+  25%,
+  75% {
+    box-shadow: inset 0 0 0 4px rgba(248, 113, 113, 0.95);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px rgba(248, 113, 113, 0.65);
+  }
+}
+
+.square.check-flash {
+  animation: check-flash-pulse 0.4s ease-in-out 3;
+  z-index: 2;
 }
 
 .modal {

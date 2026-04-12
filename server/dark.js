@@ -1,6 +1,9 @@
 /**
- * Dark chess visibility: each player sees their own pieces always,
- * plus every square that has been on any piece's movement path (both sides).
+ * Dark chess visibility: each player always sees their own pieces and every
+ * square their own moves have traveled. Opponent paths do not light the board.
+ * When the opponent captures one of your pieces, the capture square is revealed
+ * so you can see the result.
+ * Optional **explored** squares come from wasted turns (failed pawn probes, etc.).
  */
 
 export function squareFromRC(row, col) {
@@ -94,30 +97,67 @@ export function pathSquaresForMove(move) {
   return [...squares];
 }
 
+/** Square where a capture removed the victim piece (standard or en passant). */
+function captureVictimSquare(move) {
+  if (typeof move.isEnPassant === 'function' && move.isEnPassant()) {
+    return move.to[0] + move.from[1];
+  }
+  if (typeof move.isCapture === 'function' && move.isCapture()) {
+    return move.to;
+  }
+  return null;
+}
+
 /**
+ * Squares this viewer can see: own piece squares, paths of own moves only,
+ * and squares where the opponent captured this viewer's pieces.
  * @param {import('chess.js').Chess} chess
  * @param {'w' | 'b'} viewerColor
+ * @param {Iterable<string> | null | undefined} exploredSquares — permanently revealed by probes
  */
-export function getMaskedBoardPayload(chess, viewerColor) {
-  const pathSquares = new Set();
-  for (const move of chess.history({ verbose: true })) {
-    for (const sq of pathSquaresForMove(move)) {
-      pathSquares.add(sq);
-    }
-  }
+export function getVisibleSquaresForViewer(chess, viewerColor, exploredSquares) {
+  const visible = new Set();
 
-  const board = chess.board();
-  const myPieceSquares = new Set();
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const p = board[row][col];
-      if (p && p.color === viewerColor) {
-        myPieceSquares.add(squareFromRC(row, col));
+  for (const move of chess.history({ verbose: true })) {
+    if (move.color === viewerColor) {
+      for (const sq of pathSquaresForMove(move)) {
+        visible.add(sq);
+      }
+    } else {
+      const victimSq = captureVictimSquare(move);
+      if (victimSq) {
+        visible.add(victimSq);
       }
     }
   }
 
-  const visible = new Set([...pathSquares, ...myPieceSquares]);
+  const board = chess.board();
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const p = board[row][col];
+      if (p && p.color === viewerColor) {
+        visible.add(squareFromRC(row, col));
+      }
+    }
+  }
+
+  if (exploredSquares) {
+    for (const sq of exploredSquares) {
+      visible.add(sq);
+    }
+  }
+
+  return visible;
+}
+
+/**
+ * @param {import('chess.js').Chess} chess
+ * @param {'w' | 'b'} viewerColor
+ * @param {Iterable<string> | null | undefined} exploredSquares
+ */
+export function getMaskedBoardPayload(chess, viewerColor, exploredSquares) {
+  const visible = getVisibleSquaresForViewer(chess, viewerColor, exploredSquares);
+  const board = chess.board();
 
   const squares = {};
   const files = 'abcdefgh';
