@@ -76,7 +76,11 @@ export function chooseBotMove(game) {
       const piece = chess.get(from);
       if (!piece || piece.color !== botColor) continue;
 
-      const targets = getDarkTargetSquares(chess, from);
+      const targets = getDarkTargetSquares(chess, from, {
+        viewerColor: botColor,
+        explored,
+        pathVis: basePathVis,
+      });
       for (const to of targets) {
         for (const promotion of promotionChoices(chess, from, to, botColor)) {
           const copy = new Chess(chess.fen());

@@ -43,3 +43,16 @@ test('getDarkTargetSquares lists forward square when illegal only due to self-ch
   const sqs = getDarkTargetSquares(chess, 'e2');
   assert.ok(sqs.includes('e3'));
 });
+
+test('slider targets extend through fog past hidden blockers on the true board', () => {
+  const chess = new Chess('4k3/pp6/8/8/4Q3/8/8/4K3 w - - 0 1');
+  const explored = new Set();
+  const pathVis = new Set(['e4']);
+  const sqs = getDarkTargetSquares(chess, 'e4', {
+    viewerColor: 'w',
+    explored,
+    pathVis,
+  });
+  assert.ok(sqs.includes('e5') && sqs.includes('e6'), 'fog squares along file');
+  assert.ok(sqs.includes('e7') && sqs.includes('e8'), 'can aim at back rank through fog');
+});

@@ -351,7 +351,13 @@ io.on('connection', (socket) => {
       socket.emit('legal-moves', { from: replyFrom, squares: [] });
       return;
     }
-    const squares = getDarkTargetSquares(game.chess, replyFrom);
+    const explored = myColor === 'w' ? game.explored.w : game.explored.b;
+    const pathVis = myColor === 'w' ? game.pathVis.w : game.pathVis.b;
+    const squares = getDarkTargetSquares(game.chess, replyFrom, {
+      viewerColor: myColor,
+      explored,
+      pathVis,
+    });
     socket.emit('legal-moves', { from: replyFrom, squares });
   });
 

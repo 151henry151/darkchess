@@ -4,6 +4,7 @@
  */
 
 import { Chess } from 'chess.js';
+import { getVisibleSquaresForViewer } from './dark.js';
 
 /** @param {number} square chess.js 0x88 square index */
 function internalSquareToAlgebraic(square) {
@@ -367,14 +368,35 @@ export function resolveDarkMove(chess, from, to, promotion, exploredSet) {
   return { kind: 'error', message: 'Illegal move.' };
 }
 
+/** All 64 squares — used when no visibility context (tests, full-information mode). */
+const FULL_BOARD_VISIBILITY = (() => {
+  const s = new Set();
+  const files = 'abcdefgh';
+  for (let fi = 0; fi < 8; fi++) {
+    for (let r = 1; r <= 8; r++) {
+      s.add(files[fi] + r);
+    }
+  }
+  return s;
+})();
+
 /**
  * Targets the UI may click: chess-legal plus dark-chess extras for this position.
+ * Slider rays extend through **fog** (squares not visible to the viewer) so the player
+ * can aim past hidden blockers; resolution still uses the true board in `resolveDarkMove`.
+ *
  * @param {import('chess.js').Chess} chess
  * @param {string} from
+ * @param {{ viewerColor: 'w' | 'b'; explored: Set<string>; pathVis: Set<string> } | null | undefined} [vis] — omit for full-board visibility (same ray blocking as the true position).
  */
-export function getDarkTargetSquares(chess, from) {
+export function getDarkTargetSquares(chess, from, vis) {
   const piece = chess.get(from);
   if (!piece || piece.color !== chess.turn()) return [];
+
+  const visible =
+    vis != null
+      ? getVisibleSquaresForViewer(chess, vis.viewerColor, vis.explored, vis.pathVis)
+      : FULL_BOARD_VISIBILITY;
 
   const out = new Set();
   for (const m of chess.moves({ square: from, verbose: true })) {
@@ -427,10 +449,24 @@ export function getDarkTargetSquares(chess, from) {
         let r = fr.rank + dr;
         while (f >= 0 && f < 8 && r >= 0 && r < 8) {
           const sq = String.fromCharCode(97 + f) + (r + 1);
+          const occ = chess.get(sq);
+          const sqVisible = visible.has(sq);
+
+          if (!sqVisible) {
+            out.add(sq);
+            f += df;
+            r += dr;
+            continue;
+          }
+
           out.add(sq);
-          if (chess.get(sq)) break;
-          f += df;
-          r += dr;
+          if (!occ) {
+            f += df;
+            r += dr;
+            continue;
+          }
+          if (occ.color === turn) break;
+          break;
         }
       }
     }
