@@ -1,6 +1,6 @@
 {
   "name": "darkchess",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
@@ -10,7 +10,7 @@
   "keywords": [],
   "author": "",
   "license": "GPL-3.0",
-  "description": "Multiplayer dark chess — fog of war over the board",
+  "description": "Multiplayer dark chess \u2014 fog of war over the board",
   "dependencies": {
     "chess.js": "^1.4.0",
     "express": "^5.2.1",

@@ -129,3 +129,14 @@ Third-party libraries (e.g. [chess.js](https://github.com/jhlywa/chess.js), [Exp
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
+
+
+## Production maintenance — 2026-10-22
+
+Production is enabled as darkchess.service at https://hromp.com/darkchess/, using Node 24.22.1 and 127.0.0.1:17334 behind nginx. Use the patched runtime for npm ci and npm test. The /dark-chess/ landing page links to the lobby. Existing game state is preserved.
+
+## Release 1.7.3
+
+This release records the source and dependency lockfile already deployed on hromp.com. The server binds to `127.0.0.1` by default; set `HOST` only when an explicit alternative bind address is needed. Run `npm ci` and `npm test` before deployment.
+
+Validation on 2026-12-12: the existing test suite passes. `npm ci` reports three high-severity dependency advisories in this deployed lockfile; this snapshot preserves the deployed versions rather than introducing a dependency upgrade.
